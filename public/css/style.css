@@ -870,3 +870,15 @@ th { background: #f0f7f7; }
 .vcard-prayer, .venue-prayer { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: .9rem; color: var(--gold-2); font-weight: 600; }
 .venue-prayer { font-size: 1rem; margin: 10px 0 4px; flex-wrap: wrap; }
 .venue-prayer strong { color: var(--ink); }
+
+/* Seating picker (halls / tables with live counts) and the venue form's seating rows */
+.unit-pick { display: grid; gap: 8px; }
+.unit-card > span { display: grid; gap: 2px; }
+.unit-card .unit-left { font-weight: 600; color: var(--gold-2); }
+.unit-card.is-off { opacity: .55; cursor: not-allowed; }
+.unit-card.is-off .unit-left { color: var(--bad); }
+.seat-rows { display: grid; gap: 10px; }
+.seat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.seat-row .field { margin: 0; }
+.seat-row .seat-name { grid-column: 1 / -1; }
+@media (min-width: 640px) { .seat-row { grid-template-columns: 1.2fr 2fr 1fr 1fr 1fr; } .seat-row .seat-name { grid-column: auto; } }

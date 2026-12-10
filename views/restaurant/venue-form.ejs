@@ -28,6 +28,27 @@
         <label class="field"><span>Walk to it (minutes)</span><input type="number" name="mosque_walk_minutes" min="1" max="60" value="<%= venue.mosque_walk_minutes || '' %>" placeholder="5"></label>
       </div>
       <p class="small muted">Hosts look for somewhere to pray Maghrib. Also tick “Prayer area on site” below if you have one.</p>
+      <fieldset class="field">
+        <legend>Seating <span class="muted">(optional – lets several parties book this venue on the same night)</span></legend>
+        <p class="small muted">List each kind of space with its seats and how many you have, e.g. “Family hall · 40 seats · 2” or “Table for 6 · 6 seats · 10”. A hall goes to one party; tables are combined for bigger groups (22 guests = 4 tables of 6). The fee is charged per hall or per table and replaces the venue hire fee. Leave empty to book the whole venue to one party at a time.</p>
+        <div class="seat-rows">
+          <% seatRows.forEach((r, i) => { %>
+            <div class="seat-row">
+              <input type="hidden" name="units[<%= i %>][id]" value="<%= r.id || '' %>">
+              <label class="field"><span>Type</span>
+                <select name="units[<%= i %>][kind]">
+                  <% seating.KINDS.forEach(([k, l]) => { %><option value="<%= k %>" <%= (r.kind || 'table') === k ? 'selected' : '' %>><%= k === 'hall' ? 'Hall / private room' : 'Table' %></option><% }) %>
+                </select>
+              </label>
+              <label class="field seat-name"><span>Name</span><input name="units[<%= i %>][label]" maxlength="80" value="<%= r.label || '' %>" placeholder="<%= i === 0 ? 'Family hall' : 'Table for 6' %>"></label>
+              <label class="field"><span>Seats each</span><input type="number" name="units[<%= i %>][seats]" min="1" max="2000" value="<%= r.seats || '' %>"></label>
+              <label class="field"><span>How many</span><input type="number" name="units[<%= i %>][quantity]" min="1" max="500" value="<%= r.quantity || '' %>"></label>
+              <label class="field"><span>Fee each (<%= currency %>)</span><input type="number" name="units[<%= i %>][fee]" min="0" step="any" value="<%= r.fee ?? '' %>" placeholder="0"></label>
+            </div>
+          <% }) %>
+        </div>
+        <p class="small muted">Need more rows? Save, and two empty rows are added each time. Clear a row's name, seats and count to remove it.</p>
+      </fieldset>
       <p class="small muted">Used for “Dinner only” bookings; “Iftar &amp; Dinner” runs from Iftar until dinner ends. Iftar and Dinner parties can share a night if their times don’t overlap.</p>
       <% const picked = ambience.parse(venue.ambience); %>
       <fieldset class="field ambience-pick">

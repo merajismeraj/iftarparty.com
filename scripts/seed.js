@@ -111,11 +111,12 @@ const restaurants = [
     owner: ['Ayesha Fatima', 'owner@charminar.test', '+919849022222'],
     r: { name: 'Charminar Grand', cuisine: 'Hyderabadi', area: 'Banjara Hills', city: 'Hyderabad', address: 'Road No. 12', description: 'Authentic Hyderabadi haleem and dum biryani in an elegant setting.' },
     venues: [
-      { name: 'Nizam Banquet', min: 50, max: 300, fee: 2500000, amen: 'Air-conditioned, Separate family seating, Prayer room, Parking', desc: 'Our largest venue, ideal for community Iftars and corporate gatherings.' },
+      { name: 'Nizam Banquet', min: 2, max: 300, fee: 0,
+        units: [['hall', 'Family hall', 60, 2, 500000], ['hall', 'Ladies’ section', 40, 1, 300000], ['table', 'Table for 6', 6, 12, 0], ['table', 'Table for 10', 10, 6, 0]], amen: 'Air-conditioned, Separate family seating, Prayer room, Parking', desc: 'Our largest venue, ideal for community Iftars and corporate gatherings.' },
     ],
     menus: [
-      { name: 'Hyderabadi Haleem Iftar', price: 120000, diet: 'non-veg', min: 50, items: 'Dates & sherbet\nPathar ka gosht\nHaleem\nKachi gosht biryani\nDouble ka meetha\nIrani chai' },
-      { name: 'Mixed Buffet', price: 99000, diet: 'mixed', min: 50, items: 'Dates & fruit platter\nMirchi bajji\nChicken 65\nVeg & chicken biryani\nQubani ka meetha' },
+      { name: 'Hyderabadi Haleem Iftar', price: 120000, diet: 'non-veg', min: 10, items: 'Dates & sherbet\nPathar ka gosht\nHaleem\nKachi gosht biryani\nDouble ka meetha\nIrani chai' },
+      { name: 'Mixed Buffet', price: 99000, diet: 'mixed', min: 10, items: 'Dates & fruit platter\nMirchi bajji\nChicken 65\nVeg & chicken biryani\nQubani ka meetha' },
       { name: 'Nizami Dinner', meal: 'dinner', price: 135000, diet: 'non-veg', min: 50, items: 'Talawa gosht\nMutton marag\nKachi gosht biryani\nBagara baingan\nQubani ka meetha' },
     ],
     addons: [
@@ -149,6 +150,9 @@ await transaction(db, async () => {
       const vid = Number((await db.prepare('INSERT INTO venues (restaurant_id, name, description, amenities, ambience, min_pax, max_pax, hire_fee, extra_time_fee) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(rid, v.name, v.desc, v.amen, seedAmbience(v), v.min, v.max, v.fee, vi === 0 ? 150000 + ri * 50000 : 0)).lastInsertRowid);
       venueIds.push({ vid, rid, v, pending: Boolean(spec.status) });
+      if (v.units) {
+        await require('../src/services/seating').saveRows(db, vid, v.units.map(([kind, label, seats, quantity, fee]) => ({ kind, label, seats, quantity, fee })));
+      }
       for (const [i, suffix] of ['', ' – Seating', ' – Décor'].entries()) {
         await db.prepare('INSERT INTO venue_images (venue_id, filename, sort_order) VALUES (?, ?, ?)').run(vid, await placeholder(`${v.name}${suffix}`, ri * 2 + vi + i), i);
       }

@@ -11,6 +11,7 @@ const { transaction } = require('../db');
 const audit = require('../services/audit');
 const ambience = require('../services/ambience');
 const sessions = require('../services/sessions');
+const seating = require('../services/seating');
 
 const DIETS = ['veg', 'non-veg', 'mixed'];
 const MIN_PHOTOS = 3;
@@ -38,6 +39,9 @@ function venueFromBody(b) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v.dinner_start)) errors.push('Dinner start must be a time, e.g. 21:30.');
   if (!(v.dinner_minutes >= 60 && v.dinner_minutes <= 360 && v.dinner_minutes % 30 === 0)) errors.push('Dinner length must be between 1 and 6 hours, in 30-minute steps.');
   if (v.mosque_walk_minutes !== null && !(v.mosque_walk_minutes >= 1 && v.mosque_walk_minutes <= 60)) errors.push('Walk to the mosque must be between 1 and 60 minutes (leave blank if unknown).');
+  const seats = seating.parseRows(b.units, money.toMinor);
+  v.units = seats.rows;
+  errors.push(...seats.errors);
   return { v, errors };
 }
 
@@ -117,8 +121,10 @@ module.exports = (db) => {
     const menus = await Promise.all(menuRows.map(async (m) => (m.kind === 'package' ? { ...m, rules: await packages.summary(await packages.load(db, m.id)) } : m)));
     const addons = await db.prepare('SELECT * FROM addons WHERE restaurant_id = ? ORDER BY active DESC, category, price').all(rid);
     const bookingRows = (await db.prepare(
-      `SELECT b.*, v.name AS venue_name, m.name AS menu_name, u.name AS host_name, u.phone AS host_phone, u.email AS host_email
+      `SELECT b.*, v.name AS venue_name, m.name AS menu_name, u.name AS host_name, u.phone AS host_phone, u.email AS host_email,
+              vu.label AS unit_label, vu.kind AS unit_kind, vu.seats AS unit_seats
        FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN menus m ON m.id = b.menu_id JOIN users u ON u.id = b.host_id
+       LEFT JOIN venue_units vu ON vu.id = b.unit_id
        WHERE v.restaurant_id = ? AND b.status = 'confirmed' AND b.event_date >= ?
        ORDER BY b.event_date LIMIT 50`
     ).all(rid, todayISO()));
@@ -156,18 +162,26 @@ module.exports = (db) => {
   });
 
   // ---- Venues ----
-  router.get('/venues/new', (req, res) => res.render('restaurant/venue-form', { title: 'Add a party venue', venue: { min_pax: 20, max_pax: 100 }, images: [], errors: [] }));
+  /** Seating rows for the venue form: saved (or re-posted) rows plus two blank ones, fees in major units. */
+  const seatRows = (rows, { raw = false } = {}) => {
+    const list = (rows || []).map((u) => ({ ...u, fee: raw ? u.fee : money.toMajor(u.fee || 0) }));
+    return [...list, {}, {}].slice(0, seating.MAX_ROWS);
+  };
+  const postedRows = (body) => (Array.isArray(body.units) ? body.units : Object.values(body.units || {}))
+    .filter((r) => r && (String(r.label || '').trim() || r.seats || r.quantity));
+  router.get('/venues/new', (req, res) => res.render('restaurant/venue-form', { title: 'Add a party venue', venue: { min_pax: 20, max_pax: 100 }, images: [], errors: [], seatRows: seatRows([]) }));
 
   router.post('/venues', imageUpload.array('images', 8), async (req, res) => {
     const { v, errors } = venueFromBody(req.body);
     // Hosts choose on the space, so a new venue needs a few angles of it.
     if ((req.files?.length || 0) < MIN_PHOTOS) errors.push(`Add at least ${MIN_PHOTOS} photos of the space – the room, the seating and the setting (JPG, PNG or WebP, up to 5 MB each).`);
     if (errors.length) {
-      return res.status(422).render('restaurant/venue-form', { title: 'Add a party venue', venue: { ...req.body, hire_fee: req.body.hire_fee }, images: [], errors, rawFee: true });
+      return res.status(422).render('restaurant/venue-form', { title: 'Add a party venue', venue: { ...req.body, hire_fee: req.body.hire_fee }, images: [], errors, rawFee: true, seatRows: seatRows(postedRows(req.body), { raw: true }) });
     }
     const id = Number((await db.prepare(
       'INSERT INTO venues (restaurant_id, name, description, amenities, ambience, min_pax, max_pax, hire_fee, extra_time_fee, dinner_start, dinner_minutes, mosque_name, mosque_walk_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(req.restaurant.id, v.name, v.description, v.amenities, v.ambience, v.min_pax, v.max_pax, v.hire_fee, v.extra_time_fee, v.dinner_start, v.dinner_minutes, v.mosque_name, v.mosque_walk_minutes)).lastInsertRowid);
+    await seating.saveRows(db, id, v.units);
     const ins = db.prepare('INSERT INTO venue_images (venue_id, filename, sort_order) VALUES (?, ?, ?)');
     for (const [i, name] of (await storage.saveImages(req.files)).entries()) await ins.run(id, name, i);
     req.flash('success', `${v.name} is live. Hosts can now find and book it.`);
@@ -178,7 +192,7 @@ module.exports = (db) => {
     const venue = await ownVenue(req);
     if (!venue) return notFound(res);
     const images = await db.prepare('SELECT * FROM venue_images WHERE venue_id = ? ORDER BY sort_order, id').all(venue.id);
-    res.render('restaurant/venue-form', { title: `Edit ${venue.name}`, venue, images, errors: [] });
+    res.render('restaurant/venue-form', { title: `Edit ${venue.name}`, venue, images, errors: [], seatRows: seatRows(await seating.units(db, venue.id)) });
   });
 
   router.post('/venues/:id', imageUpload.array('images', 8), async (req, res) => {
@@ -189,10 +203,11 @@ module.exports = (db) => {
     const { v, errors } = venueFromBody(req.body);
     const images = await db.prepare('SELECT * FROM venue_images WHERE venue_id = ? ORDER BY sort_order, id').all(venue.id);
     if (errors.length) {
-      return res.status(422).render('restaurant/venue-form', { title: `Edit ${venue.name}`, venue: { ...req.body, id: venue.id }, images, errors, rawFee: true });
+      return res.status(422).render('restaurant/venue-form', { title: `Edit ${venue.name}`, venue: { ...req.body, id: venue.id }, images, errors, rawFee: true, seatRows: seatRows(postedRows(req.body), { raw: true }) });
     }
     await db.prepare('UPDATE venues SET name=?, description=?, amenities=?, ambience=?, min_pax=?, max_pax=?, hire_fee=?, extra_time_fee=?, dinner_start=?, dinner_minutes=?, mosque_name=?, mosque_walk_minutes=? WHERE id=?')
       .run(v.name, v.description, v.amenities, v.ambience, v.min_pax, v.max_pax, v.hire_fee, v.extra_time_fee, v.dinner_start, v.dinner_minutes, v.mosque_name, v.mosque_walk_minutes, venue.id);
+    await seating.saveRows(db, venue.id, v.units);
     const ins = db.prepare('INSERT INTO venue_images (venue_id, filename, sort_order) VALUES (?, ?, ?)');
     const added = await storage.saveImages(req.files);
     for (const [i, name] of added.entries()) await ins.run(venue.id, name, images.length + i);

@@ -9,7 +9,20 @@ document.documentElement.classList.add('js');
 
   // Live price quote on the venue page (mirrors src/services/pricing.js; the server recomputes).
   function initQuote(form) {
-    const hireFee = Number(form.dataset.hireFee);
+    const venueFee = Number(form.dataset.hireFee);
+    // Seating: halls take one unit if the party fits; tables combine (mirrors src/services/seating.js).
+    const unitNeed = (input, guests) => {
+      const seats = Number(input.dataset.seats);
+      if (!guests) return 1;
+      if (input.dataset.kind === 'hall') return guests <= seats ? 1 : null;
+      const n = Math.ceil(guests / seats);
+      return n <= Number(input.dataset.qty) ? n : null;
+    };
+    const seatingFee = () => {
+      const u = form.querySelector('input[name="unit_id"]:checked');
+      if (!u) return venueFee;
+      return Number(u.dataset.fee) * (unitNeed(u, Number.parseInt(guestsInput.value, 10) || 0) || 1);
+    };
     const feePct = Number(form.dataset.feePercent);
     const currency = form.dataset.currency;
     const minPax = Number(form.dataset.minPax);
@@ -36,12 +49,19 @@ document.documentElement.classList.add('js');
       });
       const dur = form.querySelector('[data-duration]');
       const extra = dur ? Number(dur.selectedOptions[0].dataset.extra) || 0 : 0;
+      const hireFee = seatingFee();
       const fee = Math.round(((food + hireFee + addons + extra) * feePct) / 100);
       set('[data-q-food-label]', `${guests} × ${money(price, currency)}`);
       set('[data-q-food]', money(food, currency));
       const addonsRow = form.querySelector('[data-q-addons-row]');
       if (addonsRow) { addonsRow.hidden = !addons; set('[data-q-addons]', money(addons, currency)); }
       set('[data-q-hire]', money(hireFee, currency));
+      const unitPick = form.querySelector('input[name="unit_id"]:checked');
+      const hireLabel = form.querySelector('[data-q-hire-label]');
+      if (hireLabel) {
+        const n = unitPick ? unitNeed(unitPick, guests) || 1 : 0;
+        hireLabel.textContent = unitPick ? (unitPick.dataset.kind === 'hall' ? unitPick.dataset.label : `${n} × ${unitPick.dataset.label}`) : 'Venue fee';
+      }
       const extraRow = form.querySelector('[data-q-extra-row]');
       if (extraRow) { extraRow.hidden = !extra; set('[data-q-extra]', money(extra, currency)); }
       set('[data-q-fee]', money(fee, currency));
@@ -108,8 +128,42 @@ document.documentElement.classList.add('js');
         if (first) first.checked = true;
       }
     }
-    form.querySelectorAll('input[name="session"]').forEach((r) => r.addEventListener('change', () => { syncSession(); syncPickers(); update(); }));
+    // Seating cards show what is left in the selected session and how many units this party needs.
+    function syncUnits() {
+      const inputs = [...form.querySelectorAll('input[name="unit_id"]')];
+      if (!inputs.length) return;
+      const session = (form.querySelector('input[name="session"]:checked') || {}).value;
+      const guests = Number.parseInt(guestsInput.value, 10) || 0;
+      inputs.forEach((input) => {
+        const left = (JSON.parse(input.dataset.left || '{}'))[session] ?? 0;
+        const need = unitNeed(input, guests);
+        const qty = Number(input.dataset.qty);
+        const card = input.closest('[data-unit-card]');
+        const off = need == null || left < need;
+        input.disabled = off;
+        if (off) input.checked = false;
+        card.classList.toggle('is-off', off);
+        card.querySelector('[data-unit-left]').textContent = need == null
+          ? (input.dataset.kind === 'hall' ? `Too small for ${guests}` : `Not enough tables for ${guests}`)
+          : `${left} of ${qty}${input.dataset.kind === 'hall' ? '' : ' tables'} free`;
+      });
+      if (!form.querySelector('input[name="unit_id"]:checked')) {
+        const first = inputs.find((i) => !i.disabled);
+        if (first) first.checked = true;
+      }
+      const picked = form.querySelector('input[name="unit_id"]:checked');
+      const note = form.querySelector('[data-unit-need]');
+      if (note) {
+        const need = picked && guests ? unitNeed(picked, guests) : null;
+        note.hidden = !(picked && guests && need && picked.dataset.kind === 'table');
+        if (!note.hidden) note.textContent = `${guests} guests → ${need} × ${picked.dataset.label}`;
+        if (!picked) { note.hidden = false; note.textContent = 'No seating left for this session – try another session or date.'; }
+      }
+    }
+    form.querySelectorAll('input[name="session"]').forEach((r) => r.addEventListener('change', () => { syncSession(); syncUnits(); syncPickers(); update(); }));
+    guestsInput.addEventListener('input', () => { syncUnits(); update(); });
     syncSession();
+    syncUnits();
     syncPickers();
     update();
 
@@ -124,13 +178,19 @@ document.documentElement.classList.add('js');
         msg.textContent = date.value ? 'Checking…' : '';
         if (!date.value) return;
         try {
-          const res = await fetch(`/api/venues/${form.dataset.venue}/availability?date=${encodeURIComponent(date.value)}`);
+          const res = await fetch(`/api/venues/${form.dataset.venue}/availability?date=${encodeURIComponent(date.value)}&guests=${encodeURIComponent(guestsInput.value || '')}`);
           const data = await res.json();
           msg.textContent = data.available ? 'Available ✓' : data.label;
           msg.classList.add(data.available ? 'good' : 'bad');
           if (btn) btn.disabled = !data.available;
           if (maghrib && data.maghrib) maghrib.textContent = `Maghrib on this date: ${time12(data.maghrib)}. Iftar starts 20 minutes before.`;
           let keep = false;
+          // Refresh seating counts per session for the new date.
+          form.querySelectorAll('input[name="unit_id"]').forEach((input) => {
+            const left = {};
+            (data.sessions || []).forEach((s) => { left[s.key] = (s.units || {})[input.value] ?? 0; });
+            input.dataset.left = JSON.stringify(left);
+          });
           (data.sessions || []).forEach((s) => {
             const card = form.querySelector(`[data-session-card="${s.key}"]`);
             if (!card) return;
@@ -143,7 +203,7 @@ document.documentElement.classList.add('js');
             card.querySelector('[data-session-why]').textContent = s.available ? '' : (s.reason || '');
           });
           if (!keep) { const first = form.querySelector('input[name="session"]:not(:disabled)'); if (first) first.checked = true; }
-          syncSession(); syncPickers(); update();
+          syncSession(); syncUnits(); syncPickers(); update();
         } catch { msg.textContent = ''; }
       });
     }
