@@ -35,6 +35,31 @@
   </div>
 </div>
 
+<% if (requests.length) { %>
+  <h2 class="h3" id="requests">Host requests</h2>
+  <% requests.forEach(rq => { %>
+    <div class="request-box">
+      <p><strong><%= rq.kind === 'cancel' ? 'Cancellation' : 'Change' %> request</strong> <%- include('_status', { s: rq.status }) %> <span class="muted small"><%= rq.created_at %></span></p>
+      <p>“<%= rq.message %>”</p>
+      <% if (rq.status === 'open') { %>
+        <p class="small muted"><%= rq.kind === 'cancel' ? 'To cancel with a refund, use “Cancel booking” below – that closes this request and emails the host. Or decline it here.' : 'Agree the change with the restaurant, make it, then mark this done with a note to the host.' %></p>
+        <form method="post" action="/admin/requests/<%= rq.id %>/resolve" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="field"><span>Reply to the host (emailed)</span><textarea name="resolution" rows="2" maxlength="1000" required></textarea></label>
+          <div class="btn-row">
+            <button class="btn btn-small" name="status" value="resolved">Mark done</button>
+            <button class="btn btn-small btn-ghost" name="status" value="declined">Decline</button>
+          </div>
+        </form>
+      <% } else { %>
+        <p class="small muted">Reply: <%= rq.resolution %> · <%= rq.resolved_at || '' %></p>
+      <% } %>
+    </div>
+  <% }) %>
+<% } %>
+
+<p><% if (b.paid_at) { %><a class="btn btn-small btn-ghost" href="/bookings/<%= b.id %>/receipt">Receipt</a><% } %></p>
+
 <h2 class="h3">Payments ledger</h2>
 <div class="table-wrap"><table>
   <thead><tr><th>Order</th><th>Provider</th><th>Amount</th><th>Status</th><th>Refund</th><th></th></tr></thead>

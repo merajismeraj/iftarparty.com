@@ -14,11 +14,14 @@ const reviews = require('../services/reviews');
 const unclaimed = require('../services/unclaimed');
 const waitlist = require('../services/waitlist');
 const sunset = require('../services/sunset');
+const notifications = require('../services/notifications');
+const accounts = require('../services/accounts');
 const { normalizeEmail, normalizePhone } = require('../services/guestlist');
 
 const PAGE_SIZE = 25;
 const RESTAURANT_STATUSES = ['unclaimed', 'pending', 'approved', 'rejected', 'suspended'];
 const BOOKING_STATUSES = ['confirmed', 'pending_payment', 'cancelled', 'expired'];
+const MESSAGE_KINDS = ['invite', 'cancellation', 'reminder', 'confirmation', 'new_booking', 'restaurant_status', 'request', 'payout', 'account'];
 
 const like = (s) => `%${String(s).trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 const pageOf = (q) => Math.max(1, Number.parseInt(q.page, 10) || 1);
@@ -39,6 +42,7 @@ module.exports = (db) => {
     res.locals.adminSection = req.path.split('/')[1] || 'overview';
     res.locals.pendingCount = (await db.prepare(`SELECT COUNT(*) n FROM restaurants WHERE status = 'pending'`).get()).n;
     res.locals.reviewQueue = (await db.prepare(`SELECT COUNT(*) n FROM reviews WHERE status = 'pending' OR reply_status = 'pending'`).get()).n;
+    res.locals.requestQueue = (await db.prepare(`SELECT COUNT(*) n FROM booking_requests WHERE status = 'open'`).get()).n;
     next();
   });
 
@@ -61,6 +65,7 @@ module.exports = (db) => {
          (SELECT COUNT(*) FROM payments WHERE refund_status = 'pending') AS refunds_pending,
          (SELECT COUNT(*) FROM payments WHERE refund_status = 'failed') AS refunds_failed,
          (SELECT COUNT(*) FROM restaurants WHERE status = 'pending') AS restaurants_pending,
+         (SELECT COUNT(*) FROM booking_requests WHERE status = 'open') AS requests_open,
          (SELECT COUNT(*) FROM restaurants WHERE status = 'approved') AS restaurants_live,
          (SELECT COUNT(*) FROM reviews WHERE status = 'pending' OR reply_status = 'pending') AS reviews_pending,
          (SELECT COUNT(*) FROM users WHERE role = 'host') AS hosts,
@@ -129,7 +134,7 @@ module.exports = (db) => {
     }
     await db.prepare('UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?').run(name, email, phone, r.owner_id);
     await audit.log(db, req.user.id, 'restaurant.owner', 'restaurant', r.id, `${r.owner_email} → ${email}`);
-    req.flash('success', `Owner set. ${name} can now sign in with Google as ${email}.${r.status === 'unclaimed' ? ' Add venues, menus and photos, then set the status to approved.' : ''}`);
+    req.flash('success', `Owner set. ${name} can sign in with Google as ${email}, or use “Email login link” to let them set a password.${r.status === 'unclaimed' ? ' Add venues, menus and photos, then set the status to approved.' : ''}`);
     res.redirect(`/admin/restaurants/${r.id}`);
   });
 
@@ -162,7 +167,13 @@ module.exports = (db) => {
         (normalizePhone(b.phone) || b.phone).slice(0, 30), b.website.slice(0, 300), b.description.slice(0, 2000), status)).lastInsertRowid);
     });
     await audit.log(db, req.user.id, 'restaurant.create', 'restaurant', id, `${b.name} · owner ${email} · ${status}`);
-    req.flash('success', `${b.name} added. Next: Manage listing to add venues, menus and photos.`);
+    let invited = false;
+    if (req.body.send_invite === 'on') {
+      const owner = await db.prepare('SELECT u.* FROM users u JOIN restaurants r ON r.owner_id = u.id WHERE r.id = ?').get(id);
+      invited = Boolean(await accounts.sendInvite(db, owner, b.name));
+      if (invited) await audit.log(db, req.user.id, 'restaurant.login_link', 'restaurant', id, `Set-password link sent to ${email}`);
+    }
+    req.flash('success', `${b.name} added.${invited ? ` A set-password link was emailed to ${email}.` : ''} Next: Manage listing to add venues, menus and photos.`);
     res.redirect(`/admin/restaurants/${id}`);
   });
 
@@ -208,6 +219,25 @@ module.exports = (db) => {
       needsLocation: !sunset.placeCoords(r) && !sunset.isKnownCity(r.city) });
   });
 
+  /** Email the owner a link to set a password (for owners added by an admin, or who lost access). */
+  router.post('/restaurants/:id/login-link', async (req, res) => {
+    const r = await db.prepare('SELECT r.id, r.name, r.owner_id FROM restaurants r WHERE r.id = ?').get(req.params.id);
+    if (!r) return notFound(res, 'Restaurant');
+    const owner = await db.prepare('SELECT * FROM users WHERE id = ?').get(r.owner_id);
+    if (unclaimed.isPlaceholderEmail(owner.email)) {
+      req.flash('error', 'Set the owner’s real email first.');
+    } else if (owner.status !== 'active') {
+      req.flash('error', 'The owner’s account is suspended – reactivate it first.');
+    } else {
+      const sent = await accounts.sendInvite(db, owner, r.name);
+      await audit.log(db, req.user.id, 'restaurant.login_link', 'restaurant', r.id, `Set-password link sent to ${owner.email} (${sent?.status})`);
+      req.flash(sent?.status === 'failed' ? 'error' : 'success', sent?.status === 'failed'
+        ? `The email to ${owner.email} failed: ${sent.detail}`
+        : `Login link sent to ${owner.email}. It works once and expires in 7 days.`);
+    }
+    res.redirect(`/admin/restaurants/${r.id}`);
+  });
+
   router.post('/restaurants/:id/waitlist/notify', async (req, res) => {
     const r = await db.prepare('SELECT id, name FROM restaurants WHERE id = ?').get(req.params.id);
     if (!r) return notFound(res, 'Restaurant');
@@ -233,7 +263,9 @@ module.exports = (db) => {
     }
     await db.prepare('UPDATE restaurants SET status = ?, status_note = ? WHERE id = ?').run(status, status === 'approved' ? '' : note, r.id);
     await audit.log(db, req.user.id, `restaurant.${status}`, 'restaurant', r.id, note);
-    req.flash('success', `${r.name} is now ${status}.${status === 'approved' ? ' Its venues appear in search.' : ''}`);
+    // Tell the owner when their listing goes live, is turned down or is paused (not for no-op re-saves).
+    const told = status !== r.status && await notifications.restaurantStatus(db, r.id, status, note);
+    req.flash('success', `${r.name} is now ${status}.${status === 'approved' ? ' Its venues appear in search.' : ''}${told && told.status !== 'skipped' ? ' The owner has been emailed.' : ''}`);
     res.redirect(back(req, `/admin/restaurants/${r.id}`));
   });
 
@@ -258,6 +290,7 @@ module.exports = (db) => {
       where.push(`EXISTS (SELECT 1 FROM payments p WHERE p.booking_id = b.id AND p.status = 'paid'
                   AND b.payment_ref IS DISTINCT FROM p.order_id AND p.refund_status = 'none')`);
     }
+    if (q.request === 'open') where.push(`EXISTS (SELECT 1 FROM booking_requests rq WHERE rq.booking_id = b.id AND rq.status = 'open')`);
     if (svc.isValidDate(q.from)) { where.push('b.event_date >= ?'); params.push(q.from); }
     if (svc.isValidDate(q.to)) { where.push('b.event_date <= ?'); params.push(q.to); }
     if (q.q?.trim()) {
@@ -309,8 +342,8 @@ module.exports = (db) => {
     if (!b) return notFound(res, 'Booking');
     const ledger = await db.prepare('SELECT * FROM payments WHERE booking_id = ? ORDER BY id').all(b.id);
     const messages = await db.prepare(
-      `SELECT ml.channel, ml.status, COUNT(*) AS n FROM message_log ml JOIN guests g ON g.id = ml.guest_id
-       WHERE g.booking_id = ? GROUP BY ml.channel, ml.status`
+      `SELECT ml.channel, ml.status, COUNT(*) AS n FROM message_log ml LEFT JOIN guests g ON g.id = ml.guest_id
+       WHERE COALESCE(ml.booking_id, g.booking_id) = ? GROUP BY ml.channel, ml.status`
     ).all(b.id);
     const log = await db.prepare(
       `SELECT a.*, u.name AS admin_name FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id
@@ -319,7 +352,28 @@ module.exports = (db) => {
     res.render('admin/booking', {
       title: `Booking #${b.id}`, b, ledger, addons: await svc.bookingAddons(db, b.id), dishes: await require('../services/packages').bookingSelection(db, b.id), rsvp: await svc.rsvpSummary(db, b.id), messages, log,
       paid: await checkout.bookingPayment(db, b), today: svc.todayISO(),
+      requests: await db.prepare('SELECT * FROM booking_requests WHERE booking_id = ? ORDER BY id DESC').all(b.id),
     });
+  });
+
+  router.post('/requests/:id/resolve', async (req, res) => {
+    const rq = await db.prepare('SELECT * FROM booking_requests WHERE id = ?').get(req.params.id);
+    if (!rq) return notFound(res, 'Request');
+    const status = req.body.status === 'declined' ? 'declined' : 'resolved';
+    const resolution = String(req.body.resolution || '').trim().slice(0, 1000);
+    if (!resolution) {
+      req.flash('error', 'Write a short reply – it is emailed to the host.');
+      return res.redirect(`/admin/bookings/${rq.booking_id}#requests`);
+    }
+    const done = await db.prepare(
+      `UPDATE booking_requests SET status = ?, resolution = ?, resolved_by = ?, resolved_at = ts_now() WHERE id = ? AND status = 'open' RETURNING *`
+    ).get(status, resolution, req.user.id, rq.id);
+    if (done) {
+      await notifications.requestResolved(db, done, await svc.getDetailed(db, rq.booking_id));
+      await audit.log(db, req.user.id, `request.${status}`, 'booking', rq.booking_id, `${rq.kind}: ${resolution}`);
+      req.flash('success', `Request ${status === 'declined' ? 'declined' : 'marked done'}; the host has been emailed.`);
+    }
+    res.redirect(`/admin/bookings/${rq.booking_id}#requests`);
   });
 
   router.post('/bookings/:id/cancel', async (req, res) => {
@@ -420,6 +474,28 @@ module.exports = (db) => {
     res.render('admin/payouts', { title: 'Payouts', owed, upcoming, history });
   });
 
+  /**
+   * What's owed, as a bank bulk-transfer sheet: one row per restaurant with its payee details. Upload it to the
+   * bank (most Indian banks accept these columns, or map them), make the transfers, then "Mark paid" with the UTR.
+   */
+  router.get('/payouts.csv', async (req, res) => {
+    const rows = await db.prepare(
+      `SELECT r.id, r.name, r.payout_name, r.payout_account, r.payout_ifsc, r.payout_upi, u.email,
+              COUNT(b.id) AS bookings, SUM(b.total_amount - b.platform_fee) AS amount, string_agg(b.id::text, ' ' ORDER BY b.id) AS booking_ids
+       FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN restaurants r ON r.id = v.restaurant_id JOIN users u ON u.id = r.owner_id
+       WHERE b.status = 'confirmed' AND b.event_date < ? AND b.payout_status = 'unpaid'
+       GROUP BY r.id, u.email ORDER BY r.name`
+    ).all(svc.todayISO());
+    const cols = ['beneficiary_name', 'account_number', 'ifsc', 'upi_id', 'amount_inr', 'narration', 'beneficiary_email', 'restaurant', 'restaurant_id', 'booking_ids', 'check'];
+    const lines = [cols.join(',')].concat(rows.map((r) => [
+      r.payout_name || r.name, r.payout_account, r.payout_ifsc, r.payout_upi, money.toMajor(r.amount).toFixed(2),
+      `IftarParty payout ${r.bookings} booking${r.bookings === 1 ? '' : 's'}`.slice(0, 30), r.email, r.name, r.id, r.booking_ids,
+      r.payout_account && r.payout_ifsc ? '' : r.payout_upi ? 'UPI only' : 'MISSING BANK DETAILS',
+    ].map(csvCell).join(',')));
+    await audit.log(db, req.user.id, 'payout.export', 'restaurant', null, `${rows.length} restaurant(s)`);
+    res.type('text/csv').attachment(`iftarparty-payouts-${svc.todayISO()}.csv`).send(`${lines.join('\n')}\n`);
+  });
+
   router.post('/payouts', async (req, res) => {
     const restaurantId = Number(req.body.restaurant_id);
     const reference = String(req.body.reference || '').trim().slice(0, 100);
@@ -436,7 +512,14 @@ module.exports = (db) => {
          AND venue_id IN (SELECT id FROM venues WHERE restaurant_id = ?)`
     ).run(reference, ...ids, svc.todayISO(), restaurantId);
     await audit.log(db, req.user.id, 'payout.mark_paid', 'restaurant', restaurantId, `${info.changes} booking(s) · ref ${reference}`);
-    req.flash('success', `Marked ${info.changes} booking${info.changes === 1 ? '' : 's'} as paid out (ref ${reference}).`);
+    if (info.changes) {
+      const paidIds = (await db.prepare(
+        `SELECT id FROM bookings WHERE payout_ref = ? AND payout_status = 'paid' AND venue_id IN (SELECT id FROM venues WHERE restaurant_id = ?)
+           AND id IN (${placeholders})`
+      ).all(reference, restaurantId, ...ids)).map((x) => x.id);
+      await notifications.payoutSent(db, restaurantId, reference, paidIds);
+    }
+    req.flash('success', `Marked ${info.changes} booking${info.changes === 1 ? '' : 's'} as paid out (ref ${reference})${info.changes ? '; the restaurant has been emailed' : ''}.`);
     res.redirect('/admin/payouts');
   });
 
@@ -484,17 +567,17 @@ module.exports = (db) => {
     const params = [];
     if (['failed', 'sent', 'delivered', 'read', 'logged'].includes(q.status)) { where.push('ml.status = ?'); params.push(q.status); }
     if (['email', 'whatsapp'].includes(q.channel)) { where.push('ml.channel = ?'); params.push(q.channel); }
-    if (['invite', 'cancellation'].includes(q.kind)) { where.push('ml.kind = ?'); params.push(q.kind); }
+    if (MESSAGE_KINDS.includes(q.kind)) { where.push('ml.kind = ?'); params.push(q.kind); }
     const page = pageOf(q);
-    const base = `FROM message_log ml LEFT JOIN guests g ON g.id = ml.guest_id LEFT JOIN bookings b ON b.id = g.booking_id WHERE ${where.join(' AND ')}`;
+    const base = `FROM message_log ml LEFT JOIN guests g ON g.id = ml.guest_id LEFT JOIN bookings b ON b.id = COALESCE(ml.booking_id, g.booking_id) WHERE ${where.join(' AND ')}`;
     const total = (await db.prepare(`SELECT COUNT(*) n ${base}`).get(...params)).n;
     const rows = await db.prepare(
-      `SELECT ml.*, g.name AS guest_name, g.booking_id, b.title, b.event_date, b.status AS booking_status ${base} ORDER BY ml.id DESC LIMIT ? OFFSET ?`
+      `SELECT ml.*, g.name AS guest_name, b.id AS booking_id, b.title, b.event_date, b.status AS booking_status ${base} ORDER BY ml.id DESC LIMIT ? OFFSET ?`
     ).all(...params, PAGE_SIZE, (page - 1) * PAGE_SIZE);
     const health = await db.prepare(
       `SELECT channel, status, COUNT(*) AS n FROM message_log WHERE created_at >= ts_now('-7 days') GROUP BY channel, status`
     ).all();
-    res.render('admin/messages', { title: 'Messages', rows, q, page, pages: pages(total), total, health });
+    res.render('admin/messages', { title: 'Messages', kinds: MESSAGE_KINDS, rows, q, page, pages: pages(total), total, health });
   });
 
   router.post('/guests/:id/resend', async (req, res) => {

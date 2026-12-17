@@ -10,6 +10,7 @@ const waitlist = require('../services/waitlist');
 const ambience = require('../services/ambience');
 const sessions = require('../services/sessions');
 const fmt = require('../services/format');
+const storage = require('../services/storage');
 const { isValidDate, todayISO, upcomingReservations, expireStaleHolds } = require('../services/bookings');
 
 const PAGE_SIZE = 12;
@@ -56,6 +57,28 @@ async function attachSignatureDishes(db, rows) {
     row.dishes = names.slice(0, 3);
     row.dish_count = names.length;
   }
+}
+
+/** Search-engine details for a venue page: meta description, share image and schema.org data. */
+function venueSeo(venue, images, menus, rating) {
+  const abs = (u) => (/^https?:/.test(u) ? u : `${config.baseUrl}${u}`);
+  const place = [venue.area, venue.city].filter(Boolean).join(', ');
+  const from = menus.length ? Math.min(...menus.map((m) => m.price_per_person)) : null;
+  const description = `Book ${venue.name} at ${venue.restaurant_name}${place ? `, ${place}` : ''} for your Iftar party: ${venue.min_pax}–${venue.max_pax} guests${from ? `, menus from ${money.format(from)} per guest` : ''}. Pay online and send WhatsApp invites.`;
+  const photos = images.map((i) => abs(storage.photoUrl(i.filename)));
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Restaurant',
+    name: venue.restaurant_name,
+    ...(venue.cuisine ? { servesCuisine: venue.cuisine } : {}),
+    address: { '@type': 'PostalAddress', streetAddress: venue.address || undefined, addressLocality: venue.city || undefined, addressRegion: venue.area || undefined, addressCountry: 'IN' },
+    ...(venue.latitude != null && venue.longitude != null ? { geo: { '@type': 'GeoCoordinates', latitude: venue.latitude, longitude: venue.longitude } } : {}),
+    ...(photos.length ? { image: photos.slice(0, 5) } : {}),
+    url: `${config.baseUrl}/venues/${venue.id}`,
+    ...(rating?.count ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: rating.avg, reviewCount: rating.count } } : {}),
+    containsPlace: { '@type': 'EventVenue', name: venue.name, maximumAttendeeCapacity: venue.max_pax },
+  };
+  return { description: description.slice(0, 300), ogImage: photos[0] || null, jsonLd };
 }
 
 /** Venue search across location, menu, price, capacity and date availability. */
@@ -112,8 +135,9 @@ async function searchVenues(db, q, feePercent = 0) {
     where.push(`((${serves('iftar')} AND NOT ${taken(`'iftar', 'iftar_dinner'`)})
       OR (${serves('dinner')} AND NOT ${taken(`'dinner', 'iftar_dinner'`)})
       OR (${serves('combo')} AND NOT ${taken('')}))`);
+    where.push(`NOT EXISTS (SELECT 1 FROM closed_dates cd WHERE cd.restaurant_id = r.id AND cd.date = ? AND (cd.venue_id IS NULL OR cd.venue_id = v.id))`);
     const now = new Date().toISOString();
-    params.push(q.date, now, q.date, now, q.date, now);
+    params.push(q.date, now, q.date, now, q.date, now, q.date);
   }
 
   const page = Math.max(1, Number.parseInt(q.page, 10) || 1);
@@ -235,7 +259,34 @@ module.exports = (db) => {
       slots, includedMinutes: included,
       extras: pricing.durationOptions({ includedMinutes: 0, feePerBlock: venue.extra_time_fee }),
       taken, today: todayISO(),
+      ...venueSeo(venue, images, menus, await reviews.summary(db, venue.restaurant_id)),
     });
+  });
+
+  router.get('/robots.txt', (req, res) => {
+    res.type('text/plain').send([
+      'User-agent: *',
+      ...['/admin', '/restaurant', '/bookings', '/my-parties', '/rsvp', '/welcome', '/reset', '/verify', '/forgot', '/auth', '/cron', '/api', '/webhooks'].map((p) => `Disallow: ${p}`),
+      '',
+      `Sitemap: ${config.baseUrl}/sitemap.xml`,
+      '',
+    ].join('\n'));
+  });
+
+  router.get('/sitemap.xml', async (req, res) => {
+    const venues = await db.prepare(
+      `SELECT v.id, GREATEST(v.created_at, r.created_at) AS updated FROM venues v JOIN restaurants r ON r.id = v.restaurant_id
+       WHERE v.active = 1 AND r.status = 'approved' ORDER BY v.id`
+    ).all();
+    const url = (loc, lastmod, priority) => `  <url><loc>${config.baseUrl}${loc}</loc>${lastmod ? `<lastmod>${lastmod.slice(0, 10)}</lastmod>` : ''}<priority>${priority}</priority></url>`;
+    res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send([
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      url('/', null, '1.0'), url('/search', null, '0.9'),
+      ...venues.map((v) => url(`/venues/${v.id}`, v.updated, '0.8')),
+      url('/privacy', null, '0.2'), url('/terms', null, '0.2'),
+      '</urlset>', '',
+    ].join('\n'));
   });
 
   /** Lightweight availability check used by the venue page date picker. */

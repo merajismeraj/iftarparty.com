@@ -4,7 +4,8 @@ const money = require('../services/money');
 const { requireAuth } = require('../middleware/auth');
 const { images: imageUpload } = require('../middleware/uploads');
 const storage = require('../services/storage');
-const { todayISO, rsvpSummary, bookingAddons } = require('../services/bookings');
+const { todayISO, rsvpSummary, bookingAddons, isValidDate, addDays } = require('../services/bookings');
+const fmt = require('../services/format');
 const reviews = require('../services/reviews');
 const packages = require('../services/packages');
 const { transaction } = require('../db');
@@ -149,6 +150,97 @@ module.exports = (db) => {
        FROM bookings b JOIN venues v ON v.id = b.venue_id WHERE v.restaurant_id = ? AND b.status = 'confirmed'`
     ).get(rid);
     res.render('restaurant/dashboard', { title: 'Restaurant dashboard', venues, menus, addons, bookings, stats, rating: await reviews.summary(db, rid), needsLocation: needsLocation(req.restaurant) });
+  });
+
+  /* ---------- Bookings history, payouts and closed dates ---------- */
+
+  router.get('/bookings', async (req, res) => {
+    const show = ['past', 'cancelled'].includes(req.query.show) ? req.query.show : 'upcoming';
+    const where = {
+      upcoming: `b.status = 'confirmed' AND b.event_date >= ?`,
+      past: `b.status = 'confirmed' AND b.event_date < ?`,
+      cancelled: `b.status = 'cancelled' AND b.paid_at IS NOT NULL AND ? IS NOT NULL`,
+    }[show];
+    const rows = await db.prepare(
+      `SELECT b.*, v.name AS venue_name, m.name AS menu_name, u.name AS host_name, u.phone AS host_phone, u.email AS host_email
+       FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN menus m ON m.id = b.menu_id JOIN users u ON u.id = b.host_id
+       WHERE v.restaurant_id = ? AND ${where}
+       ORDER BY b.event_date ${show === 'upcoming' ? 'ASC' : 'DESC'}, b.arrival_time LIMIT 200`
+    ).all(req.restaurant.id, todayISO());
+    const bookings = await Promise.all(rows.map(async (b) => ({ ...b, rsvp: await rsvpSummary(db, b.id), addons: await bookingAddons(db, b.id), dishes: await packages.bookingSelection(db, b.id) })));
+    res.render('restaurant/bookings', { title: 'Bookings', bookings, show });
+  });
+
+  router.get('/payouts', async (req, res) => {
+    const rid = req.restaurant.id;
+    const today = todayISO();
+    const totals = await db.prepare(
+      `SELECT COALESCE(SUM(CASE WHEN b.event_date < ? AND b.payout_status = 'unpaid' THEN b.total_amount - b.platform_fee END), 0) AS owed,
+              COUNT(*) FILTER (WHERE b.event_date < ? AND b.payout_status = 'unpaid') AS owed_bookings,
+              COALESCE(SUM(CASE WHEN b.event_date >= ? AND b.payout_status = 'unpaid' THEN b.total_amount - b.platform_fee END), 0) AS upcoming,
+              COALESCE(SUM(CASE WHEN b.payout_status = 'paid' THEN b.total_amount - b.platform_fee END), 0) AS paid
+       FROM bookings b JOIN venues v ON v.id = b.venue_id WHERE v.restaurant_id = ? AND b.status = 'confirmed'`
+    ).get(today, today, today, rid);
+    const owed = await db.prepare(
+      `SELECT b.id, b.event_date, b.guest_count, b.title, b.total_amount - b.platform_fee AS amount, v.name AS venue_name
+       FROM bookings b JOIN venues v ON v.id = b.venue_id
+       WHERE v.restaurant_id = ? AND b.status = 'confirmed' AND b.event_date < ? AND b.payout_status = 'unpaid' ORDER BY b.event_date`
+    ).all(rid, today);
+    const history = await db.prepare(
+      `SELECT b.payout_ref, MAX(b.payout_at) AS paid_at, COUNT(*) AS bookings, SUM(b.total_amount - b.platform_fee) AS amount,
+              string_agg('#' || b.id::text || ' ' || b.event_date, ', ' ORDER BY b.event_date) AS detail
+       FROM bookings b JOIN venues v ON v.id = b.venue_id
+       WHERE v.restaurant_id = ? AND b.payout_status = 'paid' GROUP BY b.payout_ref ORDER BY paid_at DESC LIMIT 100`
+    ).all(rid);
+    res.render('restaurant/payouts', { title: 'Payouts', totals, owed, history });
+  });
+
+  router.get('/closed-dates', async (req, res) => {
+    const rid = req.restaurant.id;
+    const closed = await db.prepare(
+      `SELECT c.*, v.name AS venue_name FROM closed_dates c LEFT JOIN venues v ON v.id = c.venue_id
+       WHERE c.restaurant_id = ? AND c.date >= ? ORDER BY c.date, v.name NULLS FIRST`
+    ).all(rid, todayISO());
+    const venues = await db.prepare('SELECT id, name FROM venues WHERE restaurant_id = ? ORDER BY active DESC, name').all(rid);
+    res.render('restaurant/closed-dates', { title: 'Closed dates', closed, venues, today: todayISO() });
+  });
+
+  router.post('/closed-dates', async (req, res) => {
+    const rid = req.restaurant.id;
+    const from = String(req.body.date || '');
+    const to = String(req.body.to || '') || from;
+    const note = String(req.body.note || '').trim().slice(0, 200);
+    const venueId = req.body.venue_id && req.body.venue_id !== 'all' ? Number(req.body.venue_id) : null;
+    const fail = (msg) => { req.flash('error', msg); res.redirect('/restaurant/closed-dates'); };
+    if (!isValidDate(from) || !isValidDate(to) || to < from) return fail('Choose a valid date (and an end date on or after it).');
+    if (from < todayISO()) return fail('Choose today or a future date.');
+    if (venueId && !await db.prepare('SELECT 1 FROM venues WHERE id = ? AND restaurant_id = ?').get(venueId, rid)) return fail('Choose one of your venues.');
+    const dates = [];
+    for (let d = from; d <= to && dates.length <= 62; d = addDays(d, 1)) dates.push(d);
+    if (dates.length > 62) return fail('Close at most 62 days at a time.');
+    // Never close a night someone has already paid for: those bookings must be moved or cancelled by our team.
+    const taken = await db.prepare(
+      `SELECT b.event_date, v.name FROM bookings b JOIN venues v ON v.id = b.venue_id
+       WHERE v.restaurant_id = ? AND b.status IN ('confirmed', 'pending_payment') AND b.event_date BETWEEN ? AND ? ${venueId ? 'AND v.id = ?' : ''}
+       ORDER BY b.event_date`
+    ).all(rid, from, to, ...(venueId ? [venueId] : []));
+    if (taken.length) {
+      return fail(`You have bookings on ${[...new Set(taken.map((t) => `${fmt.shortDate(t.event_date)} (${t.name})`))].slice(0, 5).join(', ')}. Those nights can’t be closed – contact support@iftarparty.com if you can’t host them.`);
+    }
+    let added = 0;
+    for (const d of dates) {
+      added += (await db.prepare(
+        `INSERT INTO closed_dates (restaurant_id, venue_id, date, note) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`
+      ).run(rid, venueId, d, note)).changes;
+    }
+    req.flash('success', added ? `Closed ${added} date${added === 1 ? '' : 's'}. Hosts can’t book ${venueId ? 'that venue' : 'any of your venues'} then.` : 'Those dates were already closed.');
+    res.redirect('/restaurant/closed-dates');
+  });
+
+  router.post('/closed-dates/:id/delete', async (req, res) => {
+    await db.prepare('DELETE FROM closed_dates WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
+    req.flash('success', 'Date reopened for bookings.');
+    res.redirect('/restaurant/closed-dates');
   });
 
   const locationText = (r) => (sunset.placeCoords(r) ? `${r.latitude}, ${r.longitude}` : '');

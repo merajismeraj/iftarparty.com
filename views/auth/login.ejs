@@ -10,6 +10,7 @@
       <label class="field"><span>Password</span><input type="password" name="password" required autocomplete="current-password"></label>
       <button class="btn btn-block">Sign in</button>
     </form>
+    <p class="center small"><a href="/forgot<%= form.email ? `?email=${encodeURIComponent(form.email)}` : '' %>">Forgot your password?</a></p>
     <p class="muted center small">New here? <a href="/signup">Create a host account</a> · <a href="/signup?role=restaurant">List a restaurant</a></p>
   </div>
 </section>

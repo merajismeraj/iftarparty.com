@@ -4,7 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title ? `${title} · IftarParty` : 'IftarParty – Book Iftar party venues at local restaurants' %></title>
-  <meta name="description" content="Reserve a private venue at a local restaurant for your Iftar party, choose the menu, pay online and send WhatsApp & email invites with RSVP tracking.">
+  <% const pageDescription = locals.description || 'Reserve a private venue at a local restaurant for your Iftar party, choose the menu, pay online and send WhatsApp & email invites with RSVP tracking.';
+     const pageTitle = title ? `${title} · IftarParty` : 'IftarParty – Book Iftar party venues at local restaurants'; %>
+  <meta name="description" content="<%= pageDescription %>">
+  <% if (locals.noindex) { %>
+  <meta name="robots" content="noindex, nofollow">
+  <% } else if (locals.baseUrl) { %>
+  <link rel="canonical" href="<%= baseUrl %><%= path === '/' ? '/' : path %>">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="IftarParty">
+  <meta property="og:title" content="<%= pageTitle %>">
+  <meta property="og:description" content="<%= pageDescription %>">
+  <meta property="og:url" content="<%= baseUrl %><%= path %>">
+  <% if (locals.ogImage) { %><meta property="og:image" content="<%= ogImage %>"><meta name="twitter:card" content="summary_large_image"><% } else { %><meta name="twitter:card" content="summary"><% } %>
+  <% } %>
+  <% if (locals.jsonLd) { %><script type="application/ld+json"><%- JSON.stringify(jsonLd).replace(/</g, '\\u003c') %></script><% } %>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Plus+Jakarta+Sans:wght@600..800&display=swap">

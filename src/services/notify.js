@@ -14,11 +14,16 @@ function mailer() {
   return transporter;
 }
 
+/** Emails not sent because SMTP isn't configured (demo mode), newest last – lets tests and previews see them. */
+const outbox = [];
+
 /** Send an email. Without SMTP configured the message is logged (demo mode). */
 async function sendEmail({ to, subject, html, text }) {
   const t = mailer();
   if (!t) {
-    console.log(`[email:demo] to=${to} subject="${subject}"\n${text}\n`);
+    outbox.push({ to, subject, text, html, at: new Date() });
+    if (outbox.length > 200) outbox.shift();
+    if (!process.env.QUIET_DEMO_EMAIL) console.log(`[email:demo] to=${to} subject="${subject}"\n${text}\n`);
     return { status: 'logged', detail: 'SMTP not configured – logged only' };
   }
   try {
@@ -57,13 +62,13 @@ function templateParam(value) {
  * Returns { status: 'sent', providerId } on acceptance – delivery and read receipts arrive later via the
  * webhook (routes/webhooks.js). Without credentials the message is only logged (demo mode).
  */
-async function sendWhatsApp({ to, params = [], previewText, template, name }) {
+async function sendWhatsApp({ to, params = [], previewText, template, name, campaign }) {
   const provider = whatsappProvider();
   if (!provider) {
-    console.log(`[whatsapp:demo] to=${to}\n${previewText}\n`);
+    if (!process.env.QUIET_DEMO_EMAIL) console.log(`[whatsapp:demo] to=${to}\n${previewText}\n`);
     return { status: 'logged', detail: 'WhatsApp not configured – logged only' };
   }
-  if (provider === 'aisensy') return sendViaAiSensy({ to, params, template, name });
+  if (provider === 'aisensy') return sendViaAiSensy({ to, params, template, name, campaign });
   const { token, phoneNumberId, templateLang, apiVersion } = config.whatsapp;
   try {
     const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/messages`, {
@@ -100,9 +105,9 @@ async function sendWhatsApp({ to, params = [], previewText, template, name }) {
  * campaign name, destination with country code and the template parameters, in template order.
  * AiSensy reports no delivery receipts to us, so a guest stays at "sent".
  */
-async function sendViaAiSensy({ to, params, template, name }) {
+async function sendViaAiSensy({ to, params, template, name, campaign }) {
   const { apiKey, inviteCampaign, cancelCampaign, endpoint } = config.whatsapp.aisensy;
-  const campaignName = template && template === config.whatsapp.cancelTemplateName ? cancelCampaign : inviteCampaign;
+  const campaignName = campaign || (template && template === config.whatsapp.cancelTemplateName ? cancelCampaign : inviteCampaign);
   const digits = String(to).replace(/\D/g, '');
   try {
     const res = await fetch(endpoint, {
@@ -139,4 +144,4 @@ function verifyWhatsAppSignature(rawBody, header) {
   return expected.length === given.length && require('node:crypto').timingSafeEqual(expected, given);
 }
 
-module.exports = { sendEmail, sendWhatsApp, whatsappEnabled, whatsappProvider, templateParam, verifyWhatsAppSignature };
+module.exports = { outbox, sendEmail, sendWhatsApp, whatsappEnabled, whatsappProvider, templateParam, verifyWhatsAppSignature };

@@ -87,16 +87,20 @@ function nowIST(now = Date.now()) {
  */
 async function availability(db, venue, date, { includedMinutes, meals }) {
   const booked = await activeBookings(db, venue.id, date);
+  const closed = await db.prepare(
+    'SELECT 1 FROM closed_dates WHERE restaurant_id = ? AND date = ? AND (venue_id IS NULL OR venue_id = ?) LIMIT 1'
+  ).get(venue.restaurant_id, date, venue.id);
   const now = nowIST();
   return windows(venue, venue.city, date, includedMinutes).map((w) => {
     const offered = meals.has(w.meal);
     const started = date < now.date || (date === now.date && w.startMin <= now.min);
-    const b = offered && !started ? clash(booked, w.startMin, w.minutes) : null;
+    const b = offered && !started && !closed ? clash(booked, w.startMin, w.minutes) : null;
     let reason = null;
     if (!offered) reason = 'Not offered here';
     else if (started) reason = 'Already started';
+    else if (closed) reason = 'Closed for bookings';
     else if (b) reason = b.status === 'confirmed' ? `Reserved · ${b.title}` : 'On hold – payment in progress';
-    return { ...w, offered, available: offered && !started && !b, reason };
+    return { ...w, offered, available: offered && !started && !closed && !b, reason };
   });
 }
 

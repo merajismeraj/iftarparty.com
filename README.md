@@ -11,7 +11,10 @@ Reserve private party venues at local restaurants for Iftar gatherings, pay onli
 - Offer **set menus** (a fixed list of dishes) and/or **packages**: budget tiers like *Silver ₹699 · Gold ₹999 · Platinum ₹1,499* per guest. Each package sets how many dishes the host chooses per course (e.g. *3 starters · 2 mains · 2 desserts*) and which dishes are eligible, so premium dishes can be kept for higher tiers. Marking a dish unavailable removes it from every package at once.
 - Add **extras** such as a live grill, dessert counter, décor or photography, priced **per guest** or **per event**.
 - Read published reviews and reply. Replies are moderated before they appear.
-- The dashboard shows upcoming parties, each host's contact details, the RSVP headcount and the payout.
+- The dashboard shows upcoming parties, each host's contact details, the RSVP headcount and the payout. **Bookings** lists upcoming, past and cancelled bookings with each one's payout status; **Payouts** shows what's due, what's coming and every transfer with its UTR.
+- **Closed dates**: block a night (or a range) for one venue or all of them. Hosts can't book it, search and the date picker show it as closed, and a night that's already booked can't be closed.
+- **Emails**: a new-booking alert the moment a host pays (with guests, menu, dishes, extras and the payout), a reminder the day before, a notice when the listing is approved, rejected or suspended, and a note when a payout is sent. A WhatsApp alert is optional (see below).
+- Owners added by an admin get an emailed link to set a password; anyone can also use **Forgot your password?** or Google sign-in.
 
 **Hosts**
 - Search by **location**, **date**, **guest count**, **menu, dish or cuisine** (dish names inside packages match too), **budget** and diet. The budget can be **per guest** or a **total for the event**: food + venue + service fee for your guest count, before extras. Cards show a *Fits budget* estimate. Sort by price, top rated, size or newest.
@@ -19,6 +22,10 @@ Reserve private party venues at local restaurants for Iftar gatherings, pay onli
 - Dish picks and extras are saved with the booking at their quoted prices. Hosts can **change dishes until 2 days before the Iftar**; after that the menu is final for the kitchen. Picks appear on the checkout page, the host's party page, the restaurant dashboard, the admin booking page and the guests' invitations. The server recalculates it, so a client can't change the price.
 - Reserving holds the venue for 30 minutes while you pay. After payment the venue shows **"Reserved · Iftar Party by <host name>"** for that evening, and search hides it for that date.
 - After payment you're sent straight to **add guests from your phone's contacts**. On Android the browser's contact picker opens and you tick people. On iPhone (and anywhere the picker isn't available) you import a contacts file (`.vcf`) exported from the Contacts app. You review the list (remove people, choose which number) before adding. CSV upload and typing or pasting still work. Websites can't read a whole address book, so only the contacts you pick are shared. Each guest gets a personalised **WhatsApp** message and **email** with a private RSVP link.
+- After paying, the host gets a **confirmation email with the receipt**, and a printable **receipt page** (`/bookings/:id/receipt`; a payment receipt, not a tax invoice).
+- Hosts can't cancel or change a paid booking themselves: they send a **change or cancellation request** from the booking page. The team sees it under *Needs attention*, agrees changes with the restaurant, and replies (or cancels with a refund), and the host is emailed either way.
+- The day before the Iftar, guests who haven't declined get a **reminder** (email, and WhatsApp if the reminder template is set up), and the host gets an RSVP summary.
+- Password sign-ups confirm their email address. When email delivery is configured, hosts confirm before they can pay. **Forgot your password?** sends a one-time reset link (1 hour).
 - Guests reply Yes, Maybe or No with the number of people coming and a note. The host's dashboard shows **attending, total heads, maybe, declined and awaiting reply**, plus a bar comparing confirmed heads to guests booked. You can send reminders to anyone who hasn't replied and export the RSVPs to CSV.
 - The RSVP page shows **who's coming**: the confirmed guests as "First L." with any "+N" family members, plus a total headcount. The guest viewing it appears first as "You". Contact details, declines and maybes are never shown, and the host can switch the list off in their invitation settings.
 
@@ -36,7 +43,7 @@ npm install
 cp .env.example .env      # optional – works with defaults
 npm run seed              # demo restaurants, venues, menus and a booked party
 npm start                 # http://localhost:3000
-npm test                  # 150+ integration + unit tests on PGlite (Cashfree, Google, Supabase Storage faked)
+npm test                  # 165+ integration + unit tests on PGlite (Cashfree, Google, Supabase Storage faked)
 TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres npm test   # same suite on a real Postgres server
 ```
 
@@ -111,7 +118,59 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
 
 **Using AiSensy instead of Meta directly.** If your number is managed through AiSensy, set `AISENSY_API_KEY` (AiSensy → Developer → API Campaign key) instead of `WHATSAPP_TOKEN`. In AiSensy, get the two templates above approved, then create two **API campaigns** (Campaigns → + Launch → API Campaign), one on each template, and set them **Live**. Their names go in `AISENSY_INVITE_CAMPAIGN` (default `iftar_invite`) and `AISENSY_CANCEL_CAMPAIGN` (default `iftar_cancelled`). The variable count and order must match exactly, or AiSensy rejects the message. AiSensy does not send delivery receipts to IftarParty, so guests show as *sent*; delivery and read reports are in the AiSensy dashboard.
 
-Without `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`, messages are printed to the server log instead.
+**Optional WhatsApp messages.** These are off until you set the template name (email goes out either way). Submit each as a **Utility** template; with AiSensy, create a Live API campaign on it (named like the template, or set `AISENSY_CONFIRM_CAMPAIGN` / `AISENSY_RESTAURANT_CAMPAIGN` / `AISENSY_REMINDER_CAMPAIGN`).
+
+   **`iftar_booking_confirmed`**, to the host after payment (`WHATSAPP_CONFIRM_TEMPLATE`)
+   ```
+   Assalamu Alaikum {{1}},
+
+   Your booking for {{2}} is confirmed.
+
+   When: {{3}}
+   Where: {{4}}
+
+   Add your guest list and see your receipt here: {{5}}
+
+   Thank you for booking with IftarParty.
+   ```
+   `{{1}}` host's first name · `{{2}}` party title · `{{3}}` date and time · `{{4}}` venue, restaurant, area · `{{5}}` booking link
+
+   **`iftar_new_booking`**, to the restaurant's phone (`WHATSAPP_RESTAURANT_TEMPLATE`)
+   ```
+   New booking for {{1}}.
+
+   Venue: {{2}}
+   When: {{3}}
+   Booking: {{4}}
+
+   Details are on your dashboard: {{5}}
+
+   Please keep this slot free for the host.
+   ```
+   `{{1}}` restaurant name · `{{2}}` venue · `{{3}}` date and time · `{{4}}` guests and menu · `{{5}}` dashboard link
+
+   **`iftar_reminder`**, to guests the day before (`WHATSAPP_REMINDER_TEMPLATE`)
+   ```
+   Assalamu Alaikum {{1}},
+
+   A reminder that {{2}} is tomorrow.
+
+   When: {{3}}
+   Where: {{4}}
+
+   Your RSVP: {{5}}
+
+   See you there, in shaa Allah.
+   ```
+   `{{1}}` guest's first name · `{{2}}` party title · `{{3}}` date and time · `{{4}}` venue, restaurant, area · `{{5}}` RSVP link
+
+Without `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` (or `AISENSY_API_KEY`), messages are printed to the server log instead.
+
+### Daily jobs, alerts and CI
+
+- **Reminders** go out from `/cron/daily`. On Vercel, `vercel.json` schedules it for 04:30 UTC (10:00 IST); set `CRON_SECRET` in the project's environment variables and Vercel sends it automatically. A long-running server (`npm start`) runs the same job every hour by itself. It's safe to run more than once: each booking is reminded once.
+- **Error alerts**: in production every server error is emailed to `ALERT_EMAIL` (or `ADMIN_EMAIL`), at most once an hour for the same error. Host cancel/change requests are emailed there too.
+- **CI**: `.github/workflows/test.yml` runs the test suite on every pull request and on pushes to `main`.
 
 > **Policy:** WhatsApp only allows business-initiated messages to people who expect them. Hosts add guests they know personally, but keep the templates factual and transactional. Meta may reclassify promotional-sounding text as *Marketing*, which costs more and can be filtered.
 
@@ -126,13 +185,13 @@ npm run admin -- promote someone@example.com
 
 | Section | What it does |
 |---|---|
-| **Overview** | GMV, platform revenue, refunds, live restaurants and upcoming RSVPs. A *Needs attention* queue lists pending approvals, payouts owed, failed or processing refunds, unrefunded payments and failed invites. |
-| **Restaurants** | Approve, reject, suspend or reinstate. New sign-ups stay **pending** and hidden from search until approved. Rejecting or suspending needs a reason, which the restaurant sees. Hide individual venues. View payout details. |
+| **Overview** | GMV, platform revenue, refunds, live restaurants and upcoming RSVPs. A *Needs attention* queue lists host cancel/change requests, pending approvals, payouts owed, failed or processing refunds, unrefunded payments and failed invites. |
+| **Restaurants** | Approve, reject, suspend or reinstate; the owner is emailed. New sign-ups stay **pending** and hidden from search until approved. Rejecting or suspending needs a reason, which the restaurant sees. Hide individual venues. View payout details. **Email login link** sends the owner a one-time link to set a password (also offered when you add a restaurant). |
 | **Bookings** | Filter by status, refund state, event dates or free text, including the order id. Export to CSV for accounting. Each booking shows the event, RSVPs, the money breakdown and the full **payments ledger**. **Cancel with a full, partial or no refund** through Cashfree. The host is emailed, invited guests are told by WhatsApp and email (optional), their RSVP links show the cancellation, and the night becomes free again. Re-check stuck orders with the gateway and retry failed refunds. |
 | **Reviews** | Moderation queue for reviews and restaurant replies: approve, reject or unpublish, with a reason the author sees. Includes booking context and the reviewer's history. |
-| **Payouts** | Lists what each restaurant is owed (total minus platform fee) for Iftars that have already happened, with their UPI and bank details. Record the bank reference (UTR) to mark them paid; the payout history is kept. |
+| **Payouts** | Lists what each restaurant is owed (total minus platform fee) for Iftars that have already happened, with their UPI and bank details. **Download bank transfer file (CSV)** gives one row per restaurant (payee, account, IFSC, UPI, amount, narration) for your bank's bulk upload. Record the bank reference (UTR) to mark them paid; the restaurant is emailed and sees it in its payout history. |
 | **Users** | Search, then suspend or reactivate hosts and restaurant owners. A suspended user is signed out immediately and can't sign back in. |
-| **Messages** | WhatsApp and email delivery rates for the last 7 days, failed sends with the error from the provider, and one-click resend. |
+| **Messages** | Every message sent (invites, confirmations, restaurant alerts, reminders, account emails…). WhatsApp and email delivery rates for the last 7 days, failed sends with the error from the provider, and one-click resend. |
 | **Settings** | The platform fee percentage, which applies only to new bookings (each booking keeps the fee it was quoted), and the **minimum dishes per package**, default 4. |
 | **Audit log** | Every admin action, with who did it, when, and the details. |
 
@@ -145,13 +204,14 @@ npm run admin -- promote someone@example.com
 - **Postgres** (`src/db.js`): Supabase through `pg` when `DATABASE_URL`/`POSTGRES_URL` is set, otherwise in-process PGlite. A small async adapter (`db.prepare(sql).get/all/run`, `?` placeholders) keeps queries readable. Migrations live in `schema_migrations` and run automatically under an advisory lock, so concurrent serverless cold starts are safe. Row Level Security is enabled on every table, which closes Supabase's public REST API; the app connects as the table owner. Money is stored as integer minor units (paise).
 - **Photos** go to **Supabase Storage** (a public bucket, `venue-photos`, created automatically) when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set, otherwise to `UPLOAD_DIR`. Browsers shrink photos to 1600px JPEG before upload, which keeps requests under Vercel's 4.5 MB limit.
 - **Double-booking protection:** holds are taken inside a transaction that holds an advisory lock, so check-then-insert is serialised; a test fires six simultaneous reservations and exactly one wins. Confirmation re-checks for an overlapping session in the same locked transaction, so a venue can host an Iftar and a later Dinner on one night but never two overlapping parties. If a payment arrives after the hold lapsed and someone else has taken that time, the payment is refunded automatically instead of double-booking.
-- **Security:** bcrypt passwords, signed httpOnly session cookies, CSRF tokens on every form, Helmet CSP, ownership checks on every restaurant and booking route, image-only uploads with size limits, login and sign-up rate limits stored in the database (so every serverless instance shares them, and only hashed keys are kept), and spreadsheet-formula escaping in CSV exports.
+- **Security:** bcrypt passwords, signed httpOnly session cookies, CSRF tokens on every form, Helmet CSP, ownership checks on every restaurant and booking route, image-only uploads with size limits, login, sign-up and password-reset rate limits stored in the database (so every serverless instance shares them, and only hashed keys are kept), one-time account links stored only as SHA-256 hashes (reset 1 hour, verification 3 days, owner set-up 7 days), and spreadsheet-formula escaping in CSV exports.
+- **SEO:** `robots.txt`, `sitemap.xml` (home, search and every live venue), a meta description, canonical URL and Open Graph tags on public pages, and schema.org `Restaurant` data on venue pages. Account, dashboard, booking and RSVP pages send `noindex`.
 
 ```
 src/
   app.js, server.js, config.js, db.js
-  routes/      public (search, venue) · auth · restaurant · bookings · rsvp · admin · webhooks
-  services/    bookings (holds/confirm) · packages · reviews · checkout (ledger, refunds) · payments (Cashfree) · storage (Supabase) · google · pricing · settings · audit · invites · notify · guestlist
+  routes/      public (search, venue, SEO) · auth (incl. reset/verify) · restaurant · bookings · rsvp · admin · webhooks · cron
+  services/    bookings (holds/confirm) · packages · reviews · checkout (ledger, refunds) · payments (Cashfree) · storage (Supabase) · google · pricing · settings · audit · invites · notify · notifications (confirmations, alerts, reminders) · accounts (one-time links) · alerts (error emails) · daily · guestlist
 views/         EJS pages + email template
 public/        CSS, JS
 scripts/seed.js, scripts/create-admin.js

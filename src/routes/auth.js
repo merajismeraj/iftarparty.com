@@ -7,6 +7,7 @@ const google = require('../services/google');
 const { requireAuth } = require('../middleware/auth');
 
 const ratelimit = require('../services/ratelimit');
+const accounts = require('../services/accounts');
 
 // Shared across server instances (kept in the database). Per account guards one login against guessing;
 // failed logins per IP slow down trying many accounts (successful ones don't count, so a busy office or
@@ -14,10 +15,24 @@ const ratelimit = require('../services/ratelimit');
 const LOGIN_PER_ACCOUNT = { limit: 10, windowSeconds: 15 * 60 };
 const LOGIN_FAILS_PER_IP = { limit: 30, windowSeconds: 15 * 60 };
 const SIGNUP_PER_IP = { limit: 10, windowSeconds: 60 * 60 };
+// Reset emails: a few per address per hour (so nobody can flood an inbox), and per IP.
+const RESET_PER_EMAIL = { limit: 3, windowSeconds: 60 * 60 };
+const RESET_PER_IP = { limit: 20, windowSeconds: 60 * 60 };
+const VERIFY_RESEND = { limit: 3, windowSeconds: 60 * 60 };
 
 /** Only allow redirects back to our own paths. */
 function safeReturn(url, fallback) {
   return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') ? url : fallback;
+}
+
+/** Back to the page the form was on (same host only). */
+function refererOr(req, fallback) {
+  try {
+    const ref = new URL(req.get('referer') || '');
+    return ref.host === req.get('host') ? safeReturn(`${ref.pathname}${ref.search}`, fallback) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function homeFor(user) {
@@ -68,9 +83,11 @@ module.exports = (db) => {
       return id;
     });
     req.session.userId = userId;
+    await accounts.sendVerification(db, await db.prepare('SELECT * FROM users WHERE id = ?').get(userId))
+      .catch((err) => console.error('[signup] verification email failed:', err.message));
     req.flash('success', role === 'restaurant'
       ? 'Welcome aboard! Add your venues and menus now – your listing goes live once our team approves it (usually within 24 hours).'
-      : `Welcome, ${name.split(' ')[0]}! Find the perfect venue for your Iftar.`);
+      : `Welcome, ${name.split(' ')[0]}! Find the perfect venue for your Iftar. We’ve emailed you a link to confirm your address.`);
     res.redirect(role === 'restaurant' ? '/restaurant' : safeReturn(req.session.returnTo, '/search'));
   });
 
@@ -87,7 +104,9 @@ module.exports = (db) => {
     const ok = user && (await bcrypt.compare(String(req.body.password || ''), user.password_hash));
     if (!ok) {
       await ratelimit.hit(db, ipKey, LOGIN_FAILS_PER_IP);
-      const error = user && !user.password_hash ? 'This account signs in with Google – use “Continue with Google”.' : 'Incorrect email or password.';
+      const error = user && !user.password_hash
+        ? 'This account has no password yet – use “Continue with Google”, or “Forgot your password?” to set one.'
+        : 'Incorrect email or password.';
       return res.status(401).render('auth/login', { title: 'Sign in', form: { email }, error });
     }
     if (user.status !== 'active') {
@@ -98,6 +117,74 @@ module.exports = (db) => {
     req.session.returnTo = null;
     req.session.userId = user.id;
     res.redirect(safeReturn(returnTo, homeFor(user)));
+  });
+
+  /* ---------- Password reset, email verification, set-password links ---------- */
+
+  router.get('/forgot', (req, res) => res.render('auth/forgot', { title: 'Reset your password', email: normalizeEmail(req.query.email) || '', sent: false, error: null }));
+
+  router.post('/forgot', async (req, res) => {
+    const email = normalizeEmail(req.body.email);
+    if (!email) return res.status(422).render('auth/forgot', { title: 'Reset your password', email: '', sent: false, error: 'Please enter a valid email address.' });
+    if (await ratelimit.hit(db, `reset-ip|${req.ip}`, RESET_PER_IP)) {
+      return res.status(429).render('auth/forgot', { title: 'Reset your password', email, sent: false, error: 'Too many requests. Please try again in an hour.' });
+    }
+    // The same answer whether or not the account exists, so this can't be used to find out who has one.
+    if (!await ratelimit.hit(db, `reset|${email}`, RESET_PER_EMAIL)) {
+      const user = await db.prepare('SELECT * FROM users WHERE lower(email) = ?').get(email);
+      if (user) await accounts.sendReset(db, user).catch((err) => console.error('[reset] email failed:', err.message));
+    }
+    res.render('auth/forgot', { title: 'Reset your password', email, sent: true, error: null });
+  });
+
+  router.get('/reset/:token', async (req, res) => {
+    const account = await accounts.lookup(db, req.params.token, ['reset', 'invite']);
+    res.set('Referrer-Policy', 'no-referrer');
+    res.status(account ? 200 : 410).render('auth/reset', { title: 'Choose a password', account, token: req.params.token, error: null });
+  });
+
+  router.post('/reset/:token', async (req, res) => {
+    const account = await accounts.lookup(db, req.params.token, ['reset', 'invite']);
+    const view = (error, code) => res.status(code).render('auth/reset', { title: 'Choose a password', account, token: req.params.token, error });
+    if (!account) return view(null, 410);
+    const password = String(req.body.password || '');
+    if (password.length < 8) return view('Password must be at least 8 characters.', 422);
+    if (password !== String(req.body.confirm || '')) return view('The two passwords don’t match.', 422);
+    if (account.status !== 'active') return view('This account has been suspended. Please contact support@iftarparty.com.', 403);
+    if (!await accounts.consume(db, account.token_id)) return view(null, 410);
+    // Following an emailed link proves the inbox, so the address counts as verified.
+    await db.prepare('UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, ts_now()) WHERE id = ?')
+      .run(await bcrypt.hash(password, 12), account.id);
+    await db.prepare(`UPDATE auth_tokens SET used_at = ts_now() WHERE user_id = ? AND purpose IN ('reset', 'invite') AND used_at IS NULL`).run(account.id);
+    await ratelimit.clear(db, `login|${req.ip}|${normalizeEmail(account.email)}`);
+    req.session.returnTo = null;
+    req.session.userId = account.id;
+    req.flash('success', account.purpose === 'invite' ? 'Password set – welcome to your dashboard.' : 'Password changed. You’re signed in.');
+    res.redirect(homeFor(account));
+  });
+
+  router.get('/verify/:token', async (req, res) => {
+    const account = await accounts.lookup(db, req.params.token, ['verify']);
+    if (!account || !await accounts.consume(db, account.token_id)) {
+      req.flash('error', 'That confirmation link has expired or was already used.' + (req.user ? ' Use “Resend” to get a new one.' : ' Sign in to get a new one.'));
+      return res.redirect(req.user ? homeFor(req.user) : '/login');
+    }
+    await db.prepare('UPDATE users SET email_verified_at = COALESCE(email_verified_at, ts_now()) WHERE id = ?').run(account.id);
+    req.flash('success', `Thanks – ${account.email} is confirmed.`);
+    res.redirect(req.user ? safeReturn(req.session.returnTo, homeFor(req.user)) : '/login');
+  });
+
+  router.post('/verify/resend', requireAuth(), async (req, res) => {
+    const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    if (user.email_verified_at) {
+      req.flash('info', 'Your email is already confirmed.');
+    } else if (await ratelimit.hit(db, `verify|${user.id}`, VERIFY_RESEND)) {
+      req.flash('error', 'We’ve sent a few links already – please check your inbox and spam folder, or try again in an hour.');
+    } else {
+      await accounts.sendVerification(db, user);
+      req.flash('success', `We’ve sent a new confirmation link to ${user.email}.`);
+    }
+    res.redirect(refererOr(req, homeFor(user)));
   });
 
   /* ---------- Google sign-in ---------- */
@@ -129,13 +216,13 @@ module.exports = (db) => {
       user = await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
       if (user?.google_sub) return fail('This email is linked to a different Google account.');
       // Google has verified the address, so it is safe to link it to the existing account.
-      if (user) await db.prepare('UPDATE users SET google_sub = ? WHERE id = ?').run(profile.sub, user.id);
+      if (user) await db.prepare('UPDATE users SET google_sub = ?, email_verified_at = COALESCE(email_verified_at, ts_now()) WHERE id = ?').run(profile.sub, user.id);
     }
     if (user && user.status !== 'active') return fail('This account has been suspended. Please contact support@iftarparty.com.');
     let created = false;
     if (!user) {
       const name = profile.name.length >= 2 ? profile.name : email.split('@')[0];
-      const id = Number((await db.prepare(`INSERT INTO users (name, email, phone, password_hash, role, google_sub) VALUES (?, ?, NULL, '', ?, ?)`)
+      const id = Number((await db.prepare(`INSERT INTO users (name, email, phone, password_hash, role, google_sub, email_verified_at) VALUES (?, ?, NULL, '', ?, ?, ts_now())`)
         .run(name, email, pending.role, profile.sub)).lastInsertRowid);
       user = await db.prepare('SELECT * FROM users WHERE id = ?').get(id);
       created = true;

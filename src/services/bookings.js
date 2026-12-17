@@ -14,6 +14,20 @@ function todayISO() {
   return sessions.nowIST().date;
 }
 
+/** The ISO date `days` after `iso`. */
+function addDays(iso, days) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The restaurant's closure for this venue (or all its venues) on a date, if any. */
+async function closedOn(db, venue, date) {
+  return db.prepare(
+    `SELECT * FROM closed_dates WHERE restaurant_id = ? AND date = ? AND (venue_id IS NULL OR venue_id = ?) ORDER BY venue_id NULLS FIRST LIMIT 1`
+  ).get(venue.restaurant_id, date, venue.id);
+}
+
 function isValidDate(s) {
   if (!DATE_RE.test(s || '')) return false;
   const d = new Date(`${s}T00:00:00Z`);
@@ -62,6 +76,7 @@ async function createHold(db, { venueId, menuId, hostId, eventDate, guestCount, 
        WHERE v.id = ? AND v.active = 1 AND r.status = 'approved'`
     ).get(venueId);
     if (!venue) throw new BookingError('This venue is no longer available.');
+    if (await closedOn(db, venue, eventDate)) throw new BookingError(`${venue.name} is closed for bookings on that date. Please pick another date.`);
     const menu = await db
       .prepare('SELECT * FROM menus WHERE id = ? AND restaurant_id = ? AND active = 1')
       .get(menuId, venue.restaurant_id);
@@ -195,6 +210,6 @@ async function rsvpSummary(db, bookingId) {
 }
 
 module.exports = {
-  BookingError, todayISO, isValidDate, expireStaleHolds, upcomingReservations,
+  BookingError, todayISO, addDays, closedOn, isValidDate, expireStaleHolds, upcomingReservations,
   partyTitle, createHold, confirmPayment, getDetailed, rsvpSummary, bookingAddons,
 };

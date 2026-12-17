@@ -1,0 +1,17 @@
+'use strict';
+/**
+ * Once-a-day housekeeping: day-before reminders, expired payment holds and stale one-time links.
+ * Every step is idempotent, so running it more than once a day (or on several instances) is harmless.
+ */
+const { expireStaleHolds } = require('./bookings');
+const notifications = require('./notifications');
+
+async function runDaily(db) {
+  await expireStaleHolds(db);
+  const reminders = await notifications.sendReminders(db);
+  await db.prepare(`DELETE FROM auth_tokens WHERE expires_at < ts_now('-30 days')`).run();
+  await db.prepare(`DELETE FROM rate_limits WHERE window_start < now() - interval '1 day'`).run();
+  return { reminders };
+}
+
+module.exports = { runDaily };

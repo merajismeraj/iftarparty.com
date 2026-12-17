@@ -14,7 +14,7 @@
       <h1><%= b.title %></h1>
       <p class="lead"><%= fmt.longDate(b.event_date) %> · <%= sessions.get(b.session).label %> · <%= fmt.timeRange(b.arrival_time, b.duration_minutes) %></p>
       <p class="muted"><strong><%= b.venue_name %></strong>, <%= b.restaurant_name %> · <%= [b.address, b.area, b.city].filter(Boolean).join(', ') %><br>
-        <%= b.guest_count %> guests booked · <%= b.menu_name %><% if (addons.length) { %> + <%= addons.map(a => a.name).join(', ') %><% } %> · paid <%= money.format(b.total_amount, b.currency) %><% if (b.restaurant_phone) { %> · Restaurant: <%= b.restaurant_phone %><% } %></p>
+        <%= b.guest_count %> guests booked · <%= b.menu_name %><% if (addons.length) { %> + <%= addons.map(a => a.name).join(', ') %><% } %> · paid <%= money.format(b.total_amount, b.currency) %> (<a href="/bookings/<%= b.id %>/receipt">receipt</a>)<% if (b.restaurant_phone) { %> · Restaurant: <%= b.restaurant_phone %><% } %></p>
     </div>
   </div>
 
@@ -136,5 +136,30 @@
     </table>
   </div>
   <% } %>
+
+  <% const open = requests.find(r => r.status === 'open'); const last = requests.find(r => r.status !== 'open'); %>
+  <div class="request-box" id="request">
+    <h2 class="h3">Need to change or cancel?</h2>
+    <% if (open) { %>
+      <p><span class="pill">Request open</span> You asked to <strong><%= open.kind === 'cancel' ? 'cancel' : 'change' %></strong> this booking on <%= fmt.longDate(open.created_at.slice(0, 10)) %>. We’ll reply by email; your booking stays confirmed until then.</p>
+      <p class="small muted">“<%= open.message %>”</p>
+    <% } else { %>
+      <% if (last) { %><p class="small"><span class="pill <%= last.status === 'declined' ? '' : 'pill-ok' %>"><%= last.status === 'declined' ? 'Declined' : 'Done' %></span> Your last <%= last.kind === 'cancel' ? 'cancellation' : 'change' %> request: <%= last.resolution || 'handled' %></p><% } %>
+      <% if (past) { %>
+        <p class="muted small">This Iftar has passed. For anything else, email <a href="mailto:support@iftarparty.com">support@iftarparty.com</a>.</p>
+      <% } else { %>
+        <p class="muted small">Changes (date, guests, menu) and cancellations are handled by our team with the restaurant. Refunds follow our <a href="/terms#cancellations">cancellation policy</a>.</p>
+        <form method="post" action="/bookings/<%= b.id %>/request" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="radio-row">
+            <label><input type="radio" name="kind" value="change" checked> Change the booking</label>
+            <label><input type="radio" name="kind" value="cancel"> Cancel the booking</label>
+          </div>
+          <label class="field"><span>What do you need?</span><textarea name="message" rows="3" maxlength="1000" required placeholder="e.g. Move to Saturday 20 Feb, or 10 more guests"></textarea></label>
+          <button class="btn btn-small btn-ghost">Send request</button>
+        </form>
+      <% } %>
+    <% } %>
+  </div>
 </section>
 <%- include('../partials/foot') %>

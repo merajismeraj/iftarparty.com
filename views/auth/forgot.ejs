@@ -1,0 +1,20 @@
+<%- include('../partials/head') %>
+<section class="wrap narrow page-pad">
+  <div class="card form-card">
+    <h1 class="h2">Reset your password</h1>
+    <% if (sent) { %>
+      <div class="flash flash-success" role="status">If an account exists for <strong><%= email %></strong>, we’ve emailed a link to choose a new password. It expires in 1 hour – check your spam folder too.</div>
+      <p class="center small"><a href="/login">Back to sign in</a></p>
+    <% } else { %>
+      <% if (error) { %><div class="flash flash-error" role="alert"><%= error %></div><% } %>
+      <p class="muted">Enter your account email and we’ll send you a link to choose a new password. This also works if you signed up with Google or were added by our team.</p>
+      <form method="post" action="/forgot">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="email" value="<%= email %>"></label>
+        <button class="btn btn-block">Email me a link</button>
+      </form>
+      <p class="center small"><a href="/login">Back to sign in</a></p>
+    <% } %>
+  </div>
+</section>
+<%- include('../partials/foot') %>
