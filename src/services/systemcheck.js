@@ -74,7 +74,8 @@ function whatsapp() {
   const w = config.whatsapp;
   const a = w.aisensy;
   const optional = [['Booking confirmation', w.confirmTemplate, a.confirmCampaign], ['Restaurant alert', w.restaurantTemplate, a.restaurantCampaign], ['Guest reminder', w.reminderTemplate, a.reminderCampaign]];
-  const opt = optional.map(([label, t, c]) => `${label}: ${t ? (prov === 'aisensy' ? c || t : t) : 'off'}`).join(' · ');
+  const on = (t, c) => (prov === 'aisensy' ? Boolean(c || t) : Boolean(t));
+  const opt = optional.map(([label, t, c]) => `${label}: ${on(t, c) ? `“${prov === 'aisensy' ? c || t : t}”` : 'off'}`).join(' · ');
   if (!prov) return check('whatsapp', 'WhatsApp', config.isProduction ? 'warn' : 'off', 'Not configured: invites go by email only (WhatsApp messages are logged).', 'Set AISENSY_API_KEY (or WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID).');
   const main = prov === 'aisensy'
     ? `AiSensy. Campaigns: invite “${a.inviteCampaign}”, cancellation “${a.cancelCampaign}”.`
@@ -151,7 +152,7 @@ function whatsappTests() {
     { key: 'confirm', label: 'Booking confirmation (host)', template: w.confirmTemplate, campaign: a.confirmCampaign || w.confirmTemplate, params: (n) => [n, 'IftarParty test booking', when, 'Test venue, IftarParty', link] },
     { key: 'restaurant', label: 'New-booking alert (restaurant)', template: w.restaurantTemplate, campaign: a.restaurantCampaign || w.restaurantTemplate, params: () => ['Test Restaurant', 'Test venue', when, '25 guests, Test menu', link] },
     { key: 'reminder', label: 'Day-before reminder (guest)', template: w.reminderTemplate, campaign: a.reminderCampaign || w.reminderTemplate, params: (n) => [n, 'IftarParty test invitation', when, 'Test venue, IftarParty', link] },
-  ].filter((t) => t.template);
+  ].filter((t) => (require('./notify').whatsappProvider() === 'aisensy' ? t.campaign : t.template));
 }
 
 module.exports = { runAll, whatsappTests };

@@ -99,3 +99,26 @@ describe('admin system check', () => {
     assert.match(cron.detail, /Last run .* IST \(0 bookings reminded\)/);
   });
 });
+
+describe('optional WhatsApp messages with AiSensy', () => {
+  const { db } = makeApp();
+  const notifications = require('../src/services/notifications');
+  const realFetch = global.fetch;
+  after(() => { global.fetch = realFetch; config.whatsapp.aisensy.apiKey = ''; config.whatsapp.aisensy.confirmCampaign = ''; });
+
+  test('a campaign name alone turns a message on, and numbers get the country code', async () => {
+    const calls = [];
+    config.whatsapp.aisensy.apiKey = 'test-key';
+    global.fetch = async (url, opts) => { calls.push(JSON.parse(opts.body)); return new Response('{}', { status: 200 }); };
+    assert.equal(notifications.optionalEnabled('', ''), false);
+    let r = await notifications.whatsapp(db, { to: '98765 43210', name: 'Aisha', template: '', campaign: '', params: ['a'], kind: 'confirmation' });
+    assert.equal(r.status, 'skipped');
+    config.whatsapp.aisensy.confirmCampaign = 'booking_confirmed';
+    assert.ok(systemcheck.whatsappTests().some((t) => t.key === 'confirm' && t.campaign === 'booking_confirmed'));
+    assert.ok(!systemcheck.whatsappTests().some((t) => t.key === 'reminder'));
+    r = await notifications.whatsapp(db, { to: '98765 43210', name: 'Aisha', template: '', campaign: 'booking_confirmed', params: ['a'], kind: 'confirmation' });
+    assert.equal(r.status, 'sent');
+    assert.equal(calls[0].campaignName, 'booking_confirmed');
+    assert.equal(calls[0].destination, '+919876543210');
+  });
+});

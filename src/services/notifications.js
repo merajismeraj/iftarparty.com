@@ -53,9 +53,19 @@ async function email(db, { to, subject, eyebrow = '', heading, paragraphs = [], 
   }
 }
 
-/** Send a WhatsApp template message if that template is configured, and log it. */
-async function whatsapp(db, { to, name, template, campaign, params, previewText, kind, bookingId = null }) {
-  if (!template || !to) return { status: 'skipped' };
+/**
+ * Is an optional WhatsApp message turned on? With Meta it needs its template name; with AiSensy either
+ * its campaign name or its template name (the campaign then defaults to the template's name).
+ */
+function optionalEnabled(template, campaign) {
+  if (notify.whatsappProvider() === 'aisensy') return Boolean(campaign || template);
+  return Boolean(template);
+}
+
+/** Send an optional WhatsApp template message if it's turned on, and log it. */
+async function whatsapp(db, { to: raw, name, template, campaign, params, previewText, kind, bookingId = null }) {
+  const to = require('./guestlist').normalizePhone(raw);
+  if (!optionalEnabled(template, campaign) || !to) return { status: 'skipped' };
   try {
     const r = await notify.sendWhatsApp({ to, name, params, previewText, template, campaign: campaign || template });
     await invites.log(db, null, 'whatsapp', to, r, kind, bookingId);
@@ -159,7 +169,7 @@ async function restaurantNewBooking(db, b, addons) {
       after: ['The payout is transferred after the event. Please keep this night and space free for the host.'],
     }),
     whatsapp(db, {
-      to: r.phone || r.owner_phone, name: r.owner_name, kind: 'new_booking', bookingId: b.id,
+      to: r.owner_phone || r.phone, name: r.owner_name, kind: 'new_booking', bookingId: b.id,
       template: config.whatsapp.restaurantTemplate, campaign: config.whatsapp.aisensy.restaurantCampaign,
       // {{1}} restaurant name, {{2}} venue, {{3}} when, {{4}} guests and menu, {{5}} dashboard link
       params: [r.name, b.venue_name, whenLine(b), `${b.guest_count} guests, ${b.menu_name}`, url('/restaurant/bookings')],
@@ -332,5 +342,5 @@ async function remindOne(db, b) {
 }
 
 module.exports = {
-  email, whatsapp, priceRows, bookingConfirmed, restaurantStatus, payoutSent, requestCreated, requestResolved, sendReminders, noticeText,
+  email, whatsapp, optionalEnabled, priceRows, bookingConfirmed, restaurantStatus, payoutSent, requestCreated, requestResolved, sendReminders, noticeText,
 };

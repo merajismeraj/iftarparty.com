@@ -118,7 +118,7 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
 
 **Using AiSensy instead of Meta directly.** If your number is managed through AiSensy, set `AISENSY_API_KEY` (AiSensy → Developer → API Campaign key) instead of `WHATSAPP_TOKEN`. In AiSensy, get the two templates above approved, then create two **API campaigns** (Campaigns → + Launch → API Campaign), one on each template, and set them **Live**. Their names go in `AISENSY_INVITE_CAMPAIGN` (default `iftar_invite`) and `AISENSY_CANCEL_CAMPAIGN` (default `iftar_cancelled`). The variable count and order must match exactly, or AiSensy rejects the message. AiSensy does not send delivery receipts to IftarParty, so guests show as *sent*; delivery and read reports are in the AiSensy dashboard.
 
-**Optional WhatsApp messages.** These are off until you set the template name (email goes out either way). Submit each as a **Utility** template; with AiSensy, create a Live API campaign on it (named like the template, or set `AISENSY_CONFIRM_CAMPAIGN` / `AISENSY_RESTAURANT_CAMPAIGN` / `AISENSY_REMINDER_CAMPAIGN`).
+**Optional WhatsApp messages.** These are off until you turn them on (email goes out either way). Submit each as a **Utility** template. With Meta, set the template name (`WHATSAPP_*_TEMPLATE`). With AiSensy, create a Live API campaign on it and set its name in `AISENSY_CONFIRM_CAMPAIGN` / `AISENSY_RESTAURANT_CAMPAIGN` / `AISENSY_REMINDER_CAMPAIGN` (or set the template name and name the campaign the same).
 
    **`iftar_booking_confirmed`**, to the host after payment (`WHATSAPP_CONFIRM_TEMPLATE`)
    ```
