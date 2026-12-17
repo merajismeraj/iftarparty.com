@@ -652,4 +652,4 @@ async function open(target) {
   return db;
 }
 
-module.exports = { open, openSync, transaction, numberParams };
+module.exports = { open, openSync, transaction, numberParams, SCHEMA_VERSION: MIGRATIONS.length };

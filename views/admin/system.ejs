@@ -1,0 +1,45 @@
+<%- include('_open') %>
+<div class="section-head">
+  <div><h1>System check</h1>
+    <p class="muted">Live checks of this deployment’s settings. Nothing is charged or sent unless you press a test button. Secrets are never shown.</p></div>
+  <a class="btn btn-small btn-ghost" href="/admin/system">Run again</a>
+</div>
+<div class="stats">
+  <div class="stat <%= summary.fail ? '' : 'stat-ok' %>"><span class="stat-n"><%= summary.fail %></span><span class="muted">Need fixing</span></div>
+  <div class="stat"><span class="stat-n"><%= summary.warn %></span><span class="muted">Worth a look</span></div>
+  <div class="stat stat-ok"><span class="stat-n"><%= summary.ok %></span><span class="muted">Working</span></div>
+  <div class="stat"><span class="stat-n"><%= summary.off %></span><span class="muted">Turned off</span></div>
+</div>
+<% const pill = { ok: ['pill-ok', 'OK'], warn: ['pill-warn', 'Check'], fail: ['pill-bad', 'Fix'], off: ['pill-soft', 'Off'] }; %>
+<div class="table-wrap"><table class="system-table">
+  <thead><tr><th>Area</th><th>Status</th><th>Details</th></tr></thead>
+  <tbody><% list.forEach(c => { %>
+    <tr id="check-<%= c.key %>">
+      <td><strong><%= c.label %></strong></td>
+      <td><span class="pill <%= pill[c.status][0] %>"><%= pill[c.status][1] %></span></td>
+      <td><%= c.detail %><% if (c.fix) { %><br><span class="small muted"><%= c.fix %></span><% } %></td>
+    </tr>
+  <% }) %></tbody>
+</table></div>
+
+<div class="two-col">
+  <form class="card form-card" id="email" method="post" action="/admin/system/email-test">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 class="h3">Send a test email</h2>
+    <label class="field"><span>To</span><input type="email" name="email" value="<%= user.email %>" required></label>
+    <button class="btn btn-small">Send test email</button>
+  </form>
+  <form class="card form-card" id="whatsapp" method="post" action="/admin/system/whatsapp-test">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 class="h3">Send a test WhatsApp</h2>
+    <% if (!notify.whatsappEnabled()) { %><p class="muted small">WhatsApp isn’t configured.</p><% } else { %>
+      <label class="field"><span>Message</span>
+        <select name="kind"><% waTests.forEach(t => { %><option value="<%= t.key %>"><%= t.label %> – <%= notify.whatsappProvider() === 'aisensy' ? `campaign “${t.campaign}”` : `template “${t.template}”` %></option><% }) %></select>
+      </label>
+      <label class="field"><span>Mobile number</span><input name="phone" type="tel" inputmode="tel" required placeholder="98765 43210" autocomplete="tel"></label>
+      <button class="btn btn-small">Send test WhatsApp</button>
+      <p class="small muted">Sends a sample with test details. Test each message once: a campaign that isn’t Live (or a template with a different number of variables) fails here instead of with a guest.</p>
+    <% } %>
+  </form>
+</div>
+<%- include('_close') %>

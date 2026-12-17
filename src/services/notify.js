@@ -144,4 +144,16 @@ function verifyWhatsAppSignature(rawBody, header) {
   return expected.length === given.length && require('node:crypto').timingSafeEqual(expected, given);
 }
 
-module.exports = { outbox, sendEmail, sendWhatsApp, whatsappEnabled, whatsappProvider, templateParam, verifyWhatsAppSignature };
+/** Connect and log in to the SMTP server without sending anything. */
+async function verifySmtp() {
+  const t = mailer();
+  if (!t) return { ok: false, detail: 'SMTP_HOST is not set' };
+  try {
+    await Promise.race([t.verify(), new Promise((_, no) => setTimeout(() => no(new Error('timed out after 15 s')), 15_000))]);
+    return { ok: true, detail: `Connected and signed in to ${config.smtp.host}:${config.smtp.port}` };
+  } catch (err) {
+    return { ok: false, detail: `${config.smtp.host}:${config.smtp.port} – ${err.message}` };
+  }
+}
+
+module.exports = { verifySmtp, outbox, sendEmail, sendWhatsApp, whatsappEnabled, whatsappProvider, templateParam, verifyWhatsAppSignature };

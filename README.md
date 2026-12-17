@@ -193,6 +193,7 @@ npm run admin -- promote someone@example.com
 | **Users** | Search, then suspend or reactivate hosts and restaurant owners. A suspended user is signed out immediately and can't sign back in. |
 | **Messages** | Every message sent (invites, confirmations, restaurant alerts, reminders, account emails…). WhatsApp and email delivery rates for the last 7 days, failed sends with the error from the provider, and one-click resend. |
 | **Settings** | The platform fee percentage, which applies only to new bookings (each booking keeps the fee it was quoted), and the **minimum dishes per package**, default 4. |
+| **System check** | Live checks of this deployment: database and schema, site address, Cashfree keys (a harmless order lookup: 404 means the keys are accepted), SMTP login, WhatsApp provider and campaigns, photo storage, Google sign-in, the daily reminder run, error alerts and legal details. Each problem comes with its fix. Buttons send a test email and a test of each WhatsApp message. No secrets are shown. |
 | **Audit log** | Every admin action, with who did it, when, and the details. |
 
 ## Architecture

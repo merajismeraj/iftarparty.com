@@ -677,6 +677,49 @@ module.exports = (db) => {
   });
 
   // One-off delivery check for the WhatsApp integration: the invitation template with sample values.
+  // ---------- System check ----------
+  const systemcheck = require('../services/systemcheck');
+  router.get('/system', async (req, res) => {
+    const result = await systemcheck.runAll(db);
+    res.render('admin/system', { title: 'System check', ...result, waTests: systemcheck.whatsappTests(), notify: require('../services/notify') });
+  });
+
+  router.post('/system/email-test', async (req, res) => {
+    const to = normalizeEmail(req.body.email) || req.user.email;
+    const r = await notifications.email(db, {
+      to, kind: 'account', subject: 'IftarParty test email',
+      eyebrow: 'System check', heading: 'Email is working',
+      paragraphs: [`This test was sent from ${config.baseUrl} by ${req.user.name} at ${new Date().toISOString()}.`, 'If it landed in spam, mark it “Not spam” and check your domain’s SPF and DKIM records for the sending server.'],
+    });
+    await audit.log(db, req.user.id, 'system.email_test', 'settings', null, `${to}: ${r.status}${r.detail ? ` – ${String(r.detail).slice(0, 200)}` : ''}`);
+    if (r.status === 'sent') req.flash('success', `Test email sent to ${to}. Check the inbox (and spam).`);
+    else if (r.status === 'logged') req.flash('info', 'SMTP isn’t configured, so the test was only written to the log.');
+    else req.flash('error', `Test email failed: ${r.detail || r.status}`);
+    res.redirect('/admin/system#email');
+  });
+
+  router.post('/system/whatsapp-test', async (req, res) => {
+    const notify = require('../services/notify');
+    const phone = normalizePhone(req.body.phone);
+    const t = systemcheck.whatsappTests().find((x) => x.key === req.body.kind);
+    if (!phone || !t) {
+      req.flash('error', 'Enter a valid mobile number and choose a message.');
+      return res.redirect('/admin/system#whatsapp');
+    }
+    if (!notify.whatsappEnabled()) {
+      req.flash('error', 'WhatsApp is not configured, so nothing was sent.');
+      return res.redirect('/admin/system#whatsapp');
+    }
+    const r = await notify.sendWhatsApp({
+      to: phone, name: req.user.name, params: t.params(String(req.user.name || 'Admin').split(' ')[0]),
+      previewText: `IftarParty test: ${t.label}`, template: t.template, campaign: t.campaign,
+    });
+    await audit.log(db, req.user.id, 'whatsapp.test', 'settings', null, `${t.key} → ${phone.slice(0, -4)}XXXX: ${r.status}${r.detail ? ` – ${String(r.detail).slice(0, 200)}` : ''}`);
+    if (r.status === 'sent') req.flash('success', `${t.label} test sent to ${phone}. Check WhatsApp on that phone – if nothing arrives, the ${notify.whatsappProvider() === 'aisensy' ? `AiSensy campaign “${t.campaign}” isn’t Live or its template differs` : `template “${t.template}” isn’t approved`}.`);
+    else req.flash('error', `${t.label} test not sent: ${r.detail || r.status}`);
+    res.redirect('/admin/system#whatsapp');
+  });
+
   router.post('/settings/whatsapp-test', async (req, res) => {
     const notify = require('../services/notify');
     const phone = normalizePhone(req.body.phone);
