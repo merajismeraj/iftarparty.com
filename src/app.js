@@ -49,6 +49,17 @@ function handler(req, res) {
 
 // Long-running servers sweep expired payment holds; on serverless they are expired lazily on read.
 if (!config.onVercel) setInterval(() => expireStaleHolds(db).catch(() => {}), 60_000).unref();
+// Day-before reminders: Vercel Cron calls /cron/daily; a long-running server checks hourly (sends once per booking).
+if (!config.onVercel) {
+  setInterval(() => started().then(() => require('./services/daily').runDaily(db))
+    .catch((err) => console.error('[daily]', err.message)), 60 * 60_000).unref();
+}
+
+// Failures outside a request (background sweeps, stray promises) are alerted on too.
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection]', err);
+  require('./services/alerts').report(db, err instanceof Error ? err : new Error(String(err)));
+});
 
 module.exports = handler;
 module.exports.app = app;

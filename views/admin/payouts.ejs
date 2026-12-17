@@ -1,5 +1,5 @@
 <%- include('_open') %>
-<h1>Payouts</h1>
+<div class="section-head"><h1>Payouts</h1><% if (owed.length) { %><a class="btn btn-small btn-ghost" href="/admin/payouts.csv">Download bank transfer file (CSV)</a><% } %></div>
 <p class="muted">Restaurants are paid their share (total − platform fee) after the Iftar takes place. Transfer via your bank or UPI, then record the UTR here.
   <% if (upcoming.n) { %>Next: <%= money.format(upcoming.amount) %> across <%= upcoming.n %> upcoming booking<%= upcoming.n === 1 ? '' : 's' %>.<% } %></p>
 

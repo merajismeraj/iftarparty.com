@@ -50,9 +50,9 @@ async function renderEmail(booking, guest, invite) {
   return ejs.renderFile(EMAIL_TEMPLATE, { booking, guest, invite, fmt, venueLine: venueLine(booking) });
 }
 
-async function log(db, guestId, channel, recipient, result, kind = 'invite') {
-  await db.prepare('INSERT INTO message_log (guest_id, channel, recipient, status, detail, kind, provider_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(guestId, channel, recipient, result.status, String(result.detail || '').slice(0, 500), kind, result.providerId || null);
+async function log(db, guestId, channel, recipient, result, kind = 'invite', bookingId = null) {
+  await db.prepare('INSERT INTO message_log (guest_id, channel, recipient, status, detail, kind, provider_id, booking_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(guestId, channel, recipient, result.status, String(result.detail || '').slice(0, 500), kind, result.providerId || null, bookingId);
 }
 
 /** WhatsApp status order: a late "delivered" never overwrites "read". */
@@ -89,14 +89,14 @@ async function sendOne(db, booking, guest) {
     tasks.push((async () => {
       const html = await renderEmail(booking, guest, invite);
       const r = await notify.sendEmail({ to: guest.email, subject: invite.subject, html, text: invite.text });
-      await log(db, guest.id, 'email', guest.email, r);
+      await log(db, guest.id, 'email', guest.email, r, 'invite', booking.id);
       await db.prepare('UPDATE guests SET email_status = ? WHERE id = ?').run(r.status, guest.id);
     })());
   }
   if (guest.phone) {
     tasks.push((async () => {
       const r = await notify.sendWhatsApp({ to: guest.phone, name: guest.name, params: invite.whatsappParams, previewText: invite.text });
-      await log(db, guest.id, 'whatsapp', guest.phone, r);
+      await log(db, guest.id, 'whatsapp', guest.phone, r, 'invite', booking.id);
       await db.prepare('UPDATE guests SET whatsapp_status = ? WHERE id = ?').run(r.status, guest.id);
     })());
   }
@@ -163,13 +163,13 @@ async function sendCancellations(db, booking, concurrency = 5) {
     if (guest.email) {
       tasks.push((async () => {
         const html = await ejs.renderFile(CANCEL_TEMPLATE, { booking, guest, notice, fmt, venueLine: venueLine(booking) });
-        await log(db, guest.id, 'email', guest.email, await notify.sendEmail({ to: guest.email, subject: notice.subject, html, text: notice.text }), 'cancellation');
+        await log(db, guest.id, 'email', guest.email, await notify.sendEmail({ to: guest.email, subject: notice.subject, html, text: notice.text }), 'cancellation', booking.id);
       })());
     }
     if (guest.phone) {
       tasks.push((async () => {
         const r = await notify.sendWhatsApp({ to: guest.phone, name: guest.name, params: notice.whatsappParams, previewText: notice.text, template: config.whatsapp.cancelTemplateName });
-        await log(db, guest.id, 'whatsapp', guest.phone, r, 'cancellation');
+        await log(db, guest.id, 'whatsapp', guest.phone, r, 'cancellation', booking.id);
       })());
     }
     await Promise.all(tasks);
@@ -189,4 +189,4 @@ async function sendCancellations(db, booking, concurrency = 5) {
   return guests.length;
 }
 
-module.exports = { newToken, buildInvite, sendInvites, rsvpUrl, buildCancellation, sendCancellations, applyWhatsAppStatus };
+module.exports = { log, venueLine, newToken, buildInvite, sendInvites, rsvpUrl, buildCancellation, sendCancellations, applyWhatsAppStatus };

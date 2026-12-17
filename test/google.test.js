@@ -69,7 +69,7 @@ describe('Google sign-in', () => {
     const anon = request.agent(app);
     const lt = await csrf(anon);
     const login = await anon.post('/login').type('form').send({ _csrf: lt, email: 'zara@gmail.com', password: '' }).expect(401);
-    assert.match(login.text, /signs in with Google/);
+    assert.match(login.text, /Continue with Google/);
   });
 
   test('returning user signs straight in; existing email account gets linked', async () => {

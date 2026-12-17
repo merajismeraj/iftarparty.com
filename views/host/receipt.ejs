@@ -1,0 +1,33 @@
+<%- include('../partials/head') %>
+<section class="wrap narrow page-pad receipt">
+  <div class="card form-card">
+    <div class="receipt-head">
+      <div>
+        <p class="eyebrow dark">Payment receipt</p>
+        <h1 class="h2">Receipt #IP-<%= String(b.id).padStart(5, '0') %></h1>
+      </div>
+      <button type="button" class="btn btn-small btn-ghost no-print" data-print>Print / save as PDF</button>
+    </div>
+    <dl class="receipt-meta">
+      <div><dt>Issued by</dt><dd><%= legal.name %><% if (legal.address) { %><br><span class="muted small"><%= legal.address %></span><% } %><br><span class="muted small"><%= legal.email %></span></dd></div>
+      <div><dt>Billed to</dt><dd><%= b.host_name %><br><span class="muted small"><%= b.host_email %><%= b.host_phone ? ` · ${b.host_phone}` : '' %></span></dd></div>
+      <div><dt>Paid on</dt><dd><%= b.paid_at ? fmt.longDate(b.paid_at.slice(0, 10)) : '—' %></dd></div>
+      <div><dt>Payment reference</dt><dd><%= b.payment_ref || '—' %><% if (payment && payment.provider_ref) { %><br><span class="muted small">Gateway ref <%= payment.provider_ref %></span><% } %></dd></div>
+    </dl>
+    <h2 class="h3"><%= b.title %></h2>
+    <p><strong><%= b.venue_name %></strong> · <%= b.restaurant_name %><br><span class="muted"><%= [b.address, b.area, b.city].filter(Boolean).join(', ') %></span><br>
+      <%= fmt.longDate(b.event_date) %> · <%= sessions.get(b.session).label %>, <%= fmt.timeRange(b.arrival_time, b.duration_minutes) %> · <%= b.guest_count %> guests</p>
+    <div class="quote">
+      <% rows.forEach(([label, value, strong]) => { %>
+        <div class="<%= strong ? 'total' : '' %>"><span><%= label %></span><span><%= value %></span></div>
+      <% }) %>
+      <% if (payment && payment.refund_status === 'success' && payment.refund_amount) { %>
+        <div><span>Refunded<%= payment.refunded_at ? ` on ${fmt.longDate(payment.refunded_at.slice(0, 10))}` : '' %></span><span>− <%= money.format(payment.refund_amount, b.currency) %></span></div>
+      <% } %>
+    </div>
+    <% if (b.status === 'cancelled') { %><p class="flash flash-error">This booking was cancelled<%= b.cancel_reason ? `: ${b.cancel_reason}` : '' %>.</p><% } %>
+    <p class="small muted">This is a payment receipt, not a tax invoice. The service fee is IftarParty’s booking fee; food, venue and extras are paid on to the restaurant.</p>
+  </div>
+  <p class="center no-print"><a href="<%= back %>">← Back</a></p>
+</section>
+<%- include('../partials/foot') %>

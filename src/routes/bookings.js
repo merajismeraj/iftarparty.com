@@ -13,6 +13,7 @@ const { transaction } = require('../db');
 const reviews = require('../services/reviews');
 const packages = require('../services/packages');
 const settings = require('../services/settings');
+const notifications = require('../services/notifications');
 
 
 function csvCell(v) {
@@ -73,6 +74,10 @@ module.exports = (db) => {
     if (b.status !== 'pending_payment' || b.hold_expires_at <= new Date().toISOString()) {
       req.flash('error', 'Your hold on this venue expired. Please reserve again.');
       return res.redirect(`/venues/${b.venue_id}?date=${b.event_date}&guests=${b.guest_count}&menu=${b.menu_id}`);
+    }
+    if (config.requireEmailVerification && !req.user.email_verified_at) {
+      req.flash('error', `Please confirm your email address first – we sent a link to ${req.user.email}. Your venue stays held meanwhile.`);
+      return res.redirect(`/bookings/${b.id}/checkout`);
     }
     // The gateway needs a mobile number; collect it once for accounts created without one.
     if (!req.user.phone) {
@@ -163,6 +168,49 @@ module.exports = (db) => {
     }
   }
 
+  // Printable payment receipt (not a tax invoice), for the host and for admins.
+  router.get('/bookings/:id/receipt', requireAuth(), async (req, res) => {
+    const b = await svc.getDetailed(db, req.params.id);
+    const allowed = b && (b.host_id === req.user.id || req.user.role === 'admin') && b.paid_at;
+    if (!allowed) return res.status(404).render('error', { title: 'Receipt not found', message: 'We couldn’t find a paid booking with that number on your account.' });
+    res.render('host/receipt', {
+      title: `Receipt #IP-${String(b.id).padStart(5, '0')}`, b, legal: config.legal,
+      rows: notifications.priceRows(b, await svc.bookingAddons(db, b.id)),
+      payment: await checkout.bookingPayment(db, b),
+      back: req.user.role === 'admin' ? `/admin/bookings/${b.id}` : b.status === 'confirmed' ? `/bookings/${b.id}` : '/my-parties',
+    });
+  });
+
+  // Hosts don't cancel or change paid bookings themselves: they ask, and the team decides (and refunds).
+  router.post('/bookings/:id/request', host, async (req, res) => {
+    const b = await ownBooking(req, res);
+    if (!b) return;
+    const kind = req.body.kind === 'cancel' ? 'cancel' : 'change';
+    const message = String(req.body.message || '').trim().slice(0, 1000);
+    if (b.status !== 'confirmed' || b.event_date < svc.todayISO()) {
+      req.flash('error', 'This booking can no longer be changed online. Please contact support.');
+      return res.redirect(`/bookings/${b.id}`);
+    }
+    if (message.length < 5) {
+      req.flash('error', kind === 'cancel' ? 'Please tell us why you need to cancel.' : 'Please describe the change you need (date, guests, menu…).');
+      return res.redirect(`/bookings/${b.id}#request`);
+    }
+    if (await db.prepare(`SELECT 1 FROM booking_requests WHERE booking_id = ? AND status = 'open'`).get(b.id)) {
+      req.flash('info', 'You already have a request open for this booking – we’ll reply soon.');
+      return res.redirect(`/bookings/${b.id}#request`);
+    }
+    let request;
+    try {
+      request = await db.prepare('INSERT INTO booking_requests (booking_id, host_id, kind, message) VALUES (?, ?, ?, ?)').get(b.id, req.user.id, kind, message);
+    } catch (err) {
+      if (err.code !== '23505') throw err; // a double-click: the unique index keeps one open request
+      return res.redirect(`/bookings/${b.id}#request`);
+    }
+    await notifications.requestCreated(db, request, b);
+    req.flash('success', `Request sent. We’ll reply by email within a day; your booking stays confirmed until then.`);
+    res.redirect(`/bookings/${b.id}#request`);
+  });
+
   router.post('/bookings/:id/cancel', host, async (req, res) => {
     const b = await ownBooking(req, res);
     if (!b) return;
@@ -206,6 +254,7 @@ module.exports = (db) => {
       dishes: await packages.bookingSelection(db, b.id), canEditMenu: b.menu_kind === 'package' && packages.canEditSelection(b), rsvp: await svc.rsvpSummary(db, b.id), welcome: req.query.welcome === '1',
       preview: guests[0] ? invites.buildInvite(b, guests[0]) : invites.buildInvite(b, { name: 'Guest', rsvp_token: 'preview' }),
       past: b.event_date < svc.todayISO(),
+      requests: await db.prepare('SELECT * FROM booking_requests WHERE booking_id = ? ORDER BY id DESC').all(b.id),
     });
   });
 

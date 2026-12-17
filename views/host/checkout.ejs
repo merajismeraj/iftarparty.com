@@ -7,6 +7,11 @@
     <% if (expired) { %>
       <div class="flash flash-error">Your <%= holdMinutes %>-minute hold has expired. The evening may still be free — <a href="/venues/<%= b.venue_id %>?date=<%= b.event_date %>&guests=<%= b.guest_count %>&menu=<%= b.menu_id %>">reserve again</a>.</div>
     <% } else { %>
+      <% if (requireEmailVerification && !user.email_verified_at) { %>
+        <div class="flash flash-info" role="status">Please confirm your email before paying – we sent a link to <strong><%= user.email %></strong>. Your venue stays held meanwhile.
+          <form method="post" action="/verify/resend" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Resend the link</button></form>
+        </div>
+      <% } %>
       <p class="hold-timer" data-countdown="<%= b.hold_expires_at %>">Venue held for you — complete payment within <strong data-countdown-text>…</strong></p>
       <form method="post" action="/bookings/<%= b.id %>/pay">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">

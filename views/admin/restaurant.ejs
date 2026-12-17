@@ -13,6 +13,12 @@
 <% if (!venues.length || !menus.length) { %>
   <p class="flash flash-info"><strong>Coming Soon</strong></p>
 <% } %>
+<% if (locals.needsLocation) { %>
+  <form method="post" action="/admin/restaurants/<%= r.id %>/manage" class="flash flash-error">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="to" value="/restaurant/profile">
+    City “<%= r.city %>” isn’t recognised, so Iftar times use the default city’s sunset. <button class="link">Add its map location</button>.
+  </form>
+<% } %>
 
 <div class="two-col">
   <div class="card form-card">
@@ -35,13 +41,17 @@
       <p class="small">No owner yet. Set the restaurant’s owner to onboard it; they sign in with Google using this email.</p>
     <% } else { %>
       <p><strong><%= r.owner_name %></strong> <%- include('_status', { s: r.owner_status }) %><br><%= r.owner_email %> · <%= r.owner_phone || r.phone %></p>
+      <form method="post" action="/admin/restaurants/<%= r.id %>/login-link" class="inline">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <button class="btn btn-small btn-ghost" title="Emails a one-time link to set a password (Google sign-in keeps working)">Email login link</button>
+      </form>
     <% } %>
     <details <%= unclaimedOwner ? 'open' : '' %>>
       <summary class="small"><%= unclaimedOwner ? 'Set owner' : 'Change owner details' %></summary>
       <form method="post" action="/admin/restaurants/<%= r.id %>/owner">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <label class="field"><span>Owner name</span><input name="owner_name" required value="<%= unclaimedOwner ? '' : r.owner_name %>"></label>
-        <label class="field"><span>Owner email (Google sign-in)</span><input type="email" name="owner_email" required value="<%= unclaimedOwner ? '' : r.owner_email %>"></label>
+        <label class="field"><span>Owner email (sign-in)</span><input type="email" name="owner_email" required value="<%= unclaimedOwner ? '' : r.owner_email %>"></label>
         <label class="field"><span>Owner mobile</span><input type="tel" name="owner_phone" required value="<%= r.owner_phone || r.phone || '' %>"></label>
         <button class="btn btn-block">Save owner</button>
       </form>

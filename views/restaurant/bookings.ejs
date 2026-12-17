@@ -1,0 +1,30 @@
+<%- include('../partials/head') %>
+<section class="wrap section">
+  <p class="eyebrow dark"><%= restaurant.name %></p>
+  <h1>Bookings</h1>
+  <%- include('_tabs') %>
+  <nav class="tabs" aria-label="Show">
+    <% [['upcoming', 'Upcoming'], ['past', 'Past'], ['cancelled', 'Cancelled']].forEach(([k, label]) => { %>
+      <a href="?show=<%= k %>" class="<%= show === k ? 'on' : '' %>"><%= label %></a>
+    <% }) %>
+  </nav>
+  <% if (!bookings.length) { %>
+    <p class="muted">No <%= show %> bookings.</p>
+  <% } else { %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Party</th><th>Venue</th><th>Menu</th><th>Guests</th><th>RSVP yes (heads)</th><th>Your payout</th></tr></thead>
+      <tbody><% bookings.forEach(b => { %>
+        <tr>
+          <td class="nowrap"><strong><%= fmt.shortDate(b.event_date) %></strong><br><span class="muted small"><%= sessions.get(b.session).label %> · <%= fmt.time12(b.arrival_time) %></span></td>
+          <td>#<%= b.id %> <%= b.title %><br><span class="muted small"><%= b.host_phone || b.host_email %></span></td>
+          <td><%= b.venue_name %></td>
+          <td><%= b.menu_name %><% if (b.dishes.length) { %><br><span class="small"><%= b.dishes.map(g => g.dishes.map(d => d.name).join(', ')).join(' · ') %></span><% } %><% if (b.addons.length) { %><br><span class="muted small">+ <%= b.addons.map(a => a.name).join(', ') %></span><% } %></td>
+          <td><%= b.guest_count %></td>
+          <td><%= b.rsvp.yes %> (<%= b.rsvp.headcount %>)</td>
+          <td class="nowrap"><% if (b.status === 'cancelled') { %><span class="muted">Cancelled<%= b.cancel_reason ? `: ${b.cancel_reason}` : '' %></span><% } else { %><%= money.format(b.total_amount - b.platform_fee, b.currency) %><br><span class="small <%= b.payout_status === 'paid' ? 'ok' : 'muted' %>"><%= b.payout_status === 'paid' ? `Paid · ref ${b.payout_ref}` : show === 'past' ? 'Payout due' : 'After the event' %></span><% } %></td>
+        </tr>
+      <% }) %></tbody>
+    </table></div>
+  <% } %>
+</section>
+<%- include('../partials/foot') %>
