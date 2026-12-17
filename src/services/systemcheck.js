@@ -57,8 +57,7 @@ async function cashfree() {
   const r = await payments.checkCredentials();
   if (r.ok === false) return check('cashfree', 'Payments (Cashfree)', 'fail', r.detail, `Use the ${env} keys from Cashfree → Developers → API Keys, matching CASHFREE_ENV.`);
   return check('cashfree', 'Payments (Cashfree)', r.ok ? 'ok' : 'warn',
-    `${r.detail}. Returns to ${config.baseUrl}/bookings/…/payment-return; payment results come to ${config.baseUrl}/webhooks/cashfree.`,
-    env === 'production' ? `Cashfree only takes live payments from approved websites: check ${new URL(config.baseUrl).host} is approved under Developers → Whitelisting.` : '');
+    `${r.detail}. Returns to ${config.baseUrl}/bookings/…/payment-return; payment results come to ${config.baseUrl}/webhooks/cashfree.`);
 }
 
 async function email() {
