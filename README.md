@@ -36,7 +36,7 @@ npm install
 cp .env.example .env      # optional – works with defaults
 npm run seed              # demo restaurants, venues, menus and a booked party
 npm start                 # http://localhost:3000
-npm test                  # 103 integration + unit tests on PGlite (Cashfree, Google, Supabase Storage faked)
+npm test                  # 150+ integration + unit tests on PGlite (Cashfree, Google, Supabase Storage faked)
 TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres npm test   # same suite on a real Postgres server
 ```
 
@@ -141,10 +141,11 @@ npm run admin -- promote someone@example.com
 - **Express 5 + EJS** server-rendered pages, with a small vanilla JS file for the live quote, availability check and hold countdown.
 - **Warm, modern visual design.** An ivory background with white cards that lift off it, a deep aubergine-to-terracotta "dusk" gradient for the hero, call-to-action and footer bands, a saffron-terracotta accent for primary actions, soft peach/saffron/plum/sage tints for badges, and Plus Jakarta Sans headings over Inter body text. There is no themed decoration. Colour tokens live at the top of `public/css/style.css`, and the theme layer is at the end of it.
 - **Mobile-first UI.** Base styles target phones and are layered up at 640px and 960px. On phones the site uses a menu-button drawer, a collapsible search summary, swipeable venue photos, a sticky *Reserve* bar with the live total, and tables that turn into stacked cards. Tap targets are at least 44px and inputs use 16px text (no iOS zoom). Everything is checked for horizontal overflow at 320, 375, 768 and 1280px. The site still works without JS: the nav and search simply render expanded.
+- **Dates and Iftar times** use Indian Standard Time regardless of the server's time zone. Iftar starts 20 minutes before sunset, worked out for the restaurant's map location if it has one (Restaurant profile → Map location), otherwise its city from the list in `src/services/sunset.js`. Unrecognised cities fall back to `DEFAULT_CITY` (Hyderabad), and the restaurant dashboard and admin page then ask for a map location.
 - **Postgres** (`src/db.js`): Supabase through `pg` when `DATABASE_URL`/`POSTGRES_URL` is set, otherwise in-process PGlite. A small async adapter (`db.prepare(sql).get/all/run`, `?` placeholders) keeps queries readable. Migrations live in `schema_migrations` and run automatically under an advisory lock, so concurrent serverless cold starts are safe. Row Level Security is enabled on every table, which closes Supabase's public REST API; the app connects as the table owner. Money is stored as integer minor units (paise).
 - **Photos** go to **Supabase Storage** (a public bucket, `venue-photos`, created automatically) when `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set, otherwise to `UPLOAD_DIR`. Browsers shrink photos to 1600px JPEG before upload, which keeps requests under Vercel's 4.5 MB limit.
-- **Double-booking protection:** holds are taken inside a transaction that holds an advisory lock, so check-then-insert is serialised; a test fires six simultaneous reservations and exactly one wins. A partial unique index allows only one *confirmed* booking per venue per night. If a payment arrives after the hold lapsed and someone else has taken the night, the booking is flagged for refund instead of being double-booked.
-- **Security:** bcrypt passwords, signed httpOnly session cookies, CSRF tokens on every form, Helmet CSP, ownership checks on every restaurant and booking route, image-only uploads with size limits, rate-limited login, and spreadsheet-formula escaping in CSV exports.
+- **Double-booking protection:** holds are taken inside a transaction that holds an advisory lock, so check-then-insert is serialised; a test fires six simultaneous reservations and exactly one wins. Confirmation re-checks for an overlapping session in the same locked transaction, so a venue can host an Iftar and a later Dinner on one night but never two overlapping parties. If a payment arrives after the hold lapsed and someone else has taken that time, the payment is refunded automatically instead of double-booking.
+- **Security:** bcrypt passwords, signed httpOnly session cookies, CSRF tokens on every form, Helmet CSP, ownership checks on every restaurant and booking route, image-only uploads with size limits, login and sign-up rate limits stored in the database (so every serverless instance shares them, and only hashed keys are kept), and spreadsheet-formula escaping in CSV exports.
 
 ```
 src/

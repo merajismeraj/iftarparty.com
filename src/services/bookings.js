@@ -9,10 +9,9 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 class BookingError extends Error {}
 
+/** Today's date in India (IST), whatever the server's own time zone is (UTC on Vercel). */
 function todayISO() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return sessions.nowIST().date;
 }
 
 function isValidDate(s) {
@@ -27,18 +26,6 @@ async function expireStaleHolds(db) {
     `UPDATE bookings SET status = 'expired'
      WHERE status = 'pending_payment' AND hold_expires_at <= ?`
   ).run(new Date().toISOString());
-}
-
-/** The booking (confirmed, or still-held) occupying a venue on a date, if any. */
-async function blockingBooking(db, venueId, date) {
-  return await db
-    .prepare(
-      `SELECT b.*, u.name AS host_name FROM bookings b JOIN users u ON u.id = b.host_id
-       WHERE b.venue_id = ? AND b.event_date = ?
-         AND (b.status = 'confirmed' OR (b.status = 'pending_payment' AND b.hold_expires_at > ?))
-       LIMIT 1`
-    )
-    .get(venueId, date, new Date().toISOString());
 }
 
 /** Upcoming confirmed reservations for a venue, labelled "Iftar Party by <host>". */
@@ -71,7 +58,7 @@ async function createHold(db, { venueId, menuId, hostId, eventDate, guestCount, 
   return transaction(db, async () => {
     await expireStaleHolds(db);
     const venue = await db.prepare(
-      `SELECT v.*, r.city FROM venues v JOIN restaurants r ON r.id = v.restaurant_id
+      `SELECT v.*, r.city, r.latitude, r.longitude FROM venues v JOIN restaurants r ON r.id = v.restaurant_id
        WHERE v.id = ? AND v.active = 1 AND r.status = 'approved'`
     ).get(venueId);
     if (!venue) throw new BookingError('This venue is no longer available.');
@@ -208,6 +195,6 @@ async function rsvpSummary(db, bookingId) {
 }
 
 module.exports = {
-  BookingError, todayISO, isValidDate, expireStaleHolds, blockingBooking, upcomingReservations,
+  BookingError, todayISO, isValidDate, expireStaleHolds, upcomingReservations,
   partyTitle, createHold, confirmPayment, getDetailed, rsvpSummary, bookingAddons,
 };

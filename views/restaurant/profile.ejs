@@ -14,6 +14,8 @@
         <label class="field"><span>Area / locality</span><input name="area" value="<%= form.area %>"></label>
         <label class="field"><span>City</span><input name="city" required value="<%= form.city %>"></label>
       </div>
+      <label class="field" id="location"><span>Map location <span class="muted">(latitude, longitude)</span></span><input name="location" inputmode="decimal" value="<%= form.location || '' %>" placeholder="17.4126, 78.4071"></label>
+      <p class="small <%= locals.needsLocation ? 'bad' : 'muted' %>"><%= locals.needsLocation ? 'We don’t recognise your city, so Iftar times use a default city’s sunset and may be wrong. Add your map location to fix them.' : 'Optional. Iftar times follow sunset at this spot; without it we use your city.' %> In Google Maps, press and hold on your restaurant and copy the two numbers.</p>
       <label class="field"><span>Booking contact phone</span><input type="tel" name="phone" value="<%= form.phone %>"></label>
       <h2 class="h3" id="payout">Payout details</h2>
       <p class="muted small">Your share of each booking (total minus the platform fee) is transferred after the Iftar takes place. UPI is fastest.</p>

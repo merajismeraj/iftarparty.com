@@ -13,6 +13,7 @@ const money = require('../services/money');
 const reviews = require('../services/reviews');
 const unclaimed = require('../services/unclaimed');
 const waitlist = require('../services/waitlist');
+const sunset = require('../services/sunset');
 const { normalizeEmail, normalizePhone } = require('../services/guestlist');
 
 const PAGE_SIZE = 25;
@@ -203,7 +204,8 @@ module.exports = (db) => {
       `SELECT a.*, u.name AS admin_name FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id
        WHERE a.entity_type = 'restaurant' AND a.entity_id = ? ORDER BY a.id DESC LIMIT 20`
     ).all(r.id);
-    res.render('admin/restaurant', { title: r.name, r, venues, menus, bookings, upcoming, log, statuses: RESTAURANT_STATUSES, waitlist: await waitlist.list(db, r.id), bookable: await waitlist.isBookable(db, r.id) });
+    res.render('admin/restaurant', { title: r.name, r, venues, menus, bookings, upcoming, log, statuses: RESTAURANT_STATUSES, waitlist: await waitlist.list(db, r.id), bookable: await waitlist.isBookable(db, r.id),
+      needsLocation: !sunset.placeCoords(r) && !sunset.isKnownCity(r.city) });
   });
 
   router.post('/restaurants/:id/waitlist/notify', async (req, res) => {

@@ -11,6 +11,7 @@ const { transaction } = require('../db');
 const audit = require('../services/audit');
 const ambience = require('../services/ambience');
 const sessions = require('../services/sessions');
+const sunset = require('../services/sunset');
 
 const DIETS = ['veg', 'non-veg', 'mixed'];
 const MIN_PHOTOS = 3;
@@ -40,6 +41,25 @@ function venueFromBody(b) {
   if (v.mosque_walk_minutes !== null && !(v.mosque_walk_minutes >= 1 && v.mosque_walk_minutes <= 60)) errors.push('Walk to the mosque must be between 1 and 60 minutes (leave blank if unknown).');
   return { v, errors };
 }
+
+/**
+ * "17.4126, 78.4071" (as copied from Google Maps) -> { latitude, longitude }; empty clears it.
+ * Returns { error } for anything else.
+ */
+function parseLocation(raw) {
+  const s = str(raw, 60);
+  if (!s) return { latitude: null, longitude: null };
+  const m = s.match(/^(-?\d{1,3}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  const latitude = m ? Number(m[1]) : NaN;
+  const longitude = m ? Number(m[2]) : NaN;
+  if (!(Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) {
+    return { error: 'Map location should be latitude, longitude – e.g. 17.4126, 78.4071. In Google Maps, press and hold on your restaurant and copy the numbers shown.' };
+  }
+  return { latitude, longitude };
+}
+
+/** Shown when Iftar times would fall back to the default city. */
+const needsLocation = (r) => !sunset.placeCoords(r) && !sunset.isKnownCity(r.city);
 
 const ADDON_CATEGORIES = ['food', 'decor', 'service', 'other'];
 
@@ -128,10 +148,13 @@ module.exports = (db) => {
               COALESCE(SUM(CASE WHEN b.payout_status = 'paid' THEN b.total_amount - b.platform_fee END), 0) AS paid_out
        FROM bookings b JOIN venues v ON v.id = b.venue_id WHERE v.restaurant_id = ? AND b.status = 'confirmed'`
     ).get(rid);
-    res.render('restaurant/dashboard', { title: 'Restaurant dashboard', venues, menus, addons, bookings, stats, rating: await reviews.summary(db, rid) });
+    res.render('restaurant/dashboard', { title: 'Restaurant dashboard', venues, menus, addons, bookings, stats, rating: await reviews.summary(db, rid), needsLocation: needsLocation(req.restaurant) });
   });
 
-  router.get('/profile', (req, res) => res.render('restaurant/profile', { title: 'Restaurant profile', form: req.restaurant, errors: [] }));
+  const locationText = (r) => (sunset.placeCoords(r) ? `${r.latitude}, ${r.longitude}` : '');
+  router.get('/profile', (req, res) => res.render('restaurant/profile', {
+    title: 'Restaurant profile', form: { ...req.restaurant, location: locationText(req.restaurant) }, errors: [], needsLocation: needsLocation(req.restaurant),
+  }));
   router.post('/profile', async (req, res) => {
     const b = req.body;
     const form = {
@@ -139,19 +162,24 @@ module.exports = (db) => {
       address: str(b.address, 300), area: str(b.area, 120), city: str(b.city, 120), phone: str(b.phone, 30),
       payout_name: str(b.payout_name, 120), payout_upi: str(b.payout_upi, 120),
       payout_account: str(b.payout_account, 34).replace(/\s/g, ''), payout_ifsc: str(b.payout_ifsc, 11).toUpperCase(),
+      location: str(b.location, 60),
     };
     const errors = [];
+    const loc = parseLocation(form.location);
+    if (loc.error) errors.push(loc.error);
     if (!form.name) errors.push('Restaurant name is required.');
     if (!form.city) errors.push('City is required so hosts can find you.');
     if (form.payout_upi && !/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(form.payout_upi)) errors.push('UPI ID looks invalid (e.g. noormahal@okhdfc).');
     if (form.payout_ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.payout_ifsc)) errors.push('IFSC code looks invalid (e.g. HDFC0001234).');
     if (form.payout_account && !/^\d{9,18}$/.test(form.payout_account)) errors.push('Bank account number should be 9–18 digits.');
-    if (errors.length) return res.status(422).render('restaurant/profile', { title: 'Restaurant profile', form, errors });
+    if (errors.length) return res.status(422).render('restaurant/profile', { title: 'Restaurant profile', form, errors, needsLocation: needsLocation({ ...form, ...loc }) });
     await db.prepare(`UPDATE restaurants SET name=?, description=?, cuisine=?, address=?, area=?, city=?, phone=?,
-                payout_name=?, payout_upi=?, payout_account=?, payout_ifsc=? WHERE id=?`)
+                payout_name=?, payout_upi=?, payout_account=?, payout_ifsc=?, latitude=?, longitude=? WHERE id=?`)
       .run(form.name, form.description, form.cuisine, form.address, form.area, form.city, form.phone,
-        form.payout_name, form.payout_upi, form.payout_account, form.payout_ifsc, req.restaurant.id);
-    req.flash('success', 'Profile updated.');
+        form.payout_name, form.payout_upi, form.payout_account, form.payout_ifsc, loc.latitude, loc.longitude, req.restaurant.id);
+    req.flash(needsLocation({ city: form.city, ...loc }) ? 'info' : 'success', needsLocation({ city: form.city, ...loc })
+      ? `Profile updated. We don’t recognise “${form.city}”, so add your map location to get exact Iftar times.`
+      : 'Profile updated.');
     res.redirect('/restaurant');
   });
 

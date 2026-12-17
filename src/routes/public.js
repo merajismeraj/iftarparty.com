@@ -192,7 +192,7 @@ module.exports = (db) => {
   router.get('/venues/:id', async (req, res) => {
     const venue = await db.prepare(
       `SELECT v.*, r.name AS restaurant_name, r.description AS restaurant_description, r.cuisine, r.status AS restaurant_status,
-              r.address, r.area, r.city, r.phone AS restaurant_phone
+              r.address, r.area, r.city, r.latitude, r.longitude, r.phone AS restaurant_phone
        FROM venues v JOIN restaurants r ON r.id = v.restaurant_id WHERE v.id = ?`
     ).get(req.params.id);
     const privileged = venue && (venue.restaurant_id === req.restaurant?.id || req.user?.role === 'admin');
@@ -243,7 +243,7 @@ module.exports = (db) => {
     const { date } = req.query;
     if (!isValidDate(date)) return res.status(400).json({ error: 'invalid date' });
     await expireStaleHolds(db);
-    const venue = await db.prepare('SELECT v.*, r.city FROM venues v JOIN restaurants r ON r.id = v.restaurant_id WHERE v.id = ?').get(req.params.id);
+    const venue = await db.prepare('SELECT v.*, r.city, r.latitude, r.longitude FROM venues v JOIN restaurants r ON r.id = v.restaurant_id WHERE v.id = ?').get(req.params.id);
     if (!venue) return res.status(404).json({ error: 'not found' });
     const meals = new Set((await db.prepare('SELECT DISTINCT meal FROM menus WHERE restaurant_id = ? AND active = 1').all(venue.restaurant_id)).map((m) => m.meal));
     const slots = await sessions.availability(db, venue, date, { includedMinutes: await settings.includedMinutes(db), meals });

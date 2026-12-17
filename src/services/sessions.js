@@ -40,7 +40,8 @@ function dinnerStartMin(venue) {
  * includedMinutes is the platform's included time, used for Iftar only.
  */
 function windows(venue, city, date, includedMinutes) {
-  const maghrib = sunset.maghrib(date, city);
+  // The venue row may carry its restaurant's latitude/longitude for exact times outside the known cities.
+  const maghrib = sunset.maghrib(date, city, venue);
   const iftarStart = Math.floor((maghrib - IFTAR_LEAD) / 5) * 5;
   const dStart = dinnerStartMin(venue);
   const dMinutes = Number(venue.dinner_minutes) > 0 ? Number(venue.dinner_minutes) : 120;

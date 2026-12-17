@@ -6,20 +6,14 @@ const { normalizeEmail, normalizePhone } = require('../services/guestlist');
 const google = require('../services/google');
 const { requireAuth } = require('../middleware/auth');
 
-const attempts = new Map();
-const WINDOW_MS = 15 * 60_000;
-const MAX_ATTEMPTS = 10;
+const ratelimit = require('../services/ratelimit');
 
-function rateLimited(key) {
-  const now = Date.now();
-  const rec = attempts.get(key);
-  if (!rec || now - rec.start > WINDOW_MS) {
-    attempts.set(key, { start: now, count: 1 });
-    return false;
-  }
-  rec.count += 1;
-  return rec.count > MAX_ATTEMPTS;
-}
+// Shared across server instances (kept in the database). Per account guards one login against guessing;
+// failed logins per IP slow down trying many accounts (successful ones don't count, so a busy office or
+// mobile network sharing one IP isn't locked out); sign-ups per IP limit mass account creation.
+const LOGIN_PER_ACCOUNT = { limit: 10, windowSeconds: 15 * 60 };
+const LOGIN_FAILS_PER_IP = { limit: 30, windowSeconds: 15 * 60 };
+const SIGNUP_PER_IP = { limit: 10, windowSeconds: 60 * 60 };
 
 /** Only allow redirects back to our own paths. */
 function safeReturn(url, fallback) {
@@ -42,6 +36,9 @@ module.exports = (db) => {
     const b = req.body;
     const role = b.role === 'restaurant' ? 'restaurant' : 'host';
     const form = { ...b, password: '' };
+    if (await ratelimit.hit(db, `signup|${req.ip}`, SIGNUP_PER_IP)) {
+      return res.status(429).render('auth/signup', { title: 'Sign up', role, form, errors: ['Too many sign-ups from your network. Please try again in an hour.'] });
+    }
     const errors = [];
     const name = String(b.name || '').trim();
     const email = normalizeEmail(b.email);
@@ -81,18 +78,22 @@ module.exports = (db) => {
 
   router.post('/login', async (req, res) => {
     const email = normalizeEmail(req.body.email);
-    if (rateLimited(`${req.ip}|${email}`)) {
+    const accountKey = `login|${req.ip}|${email}`;
+    const ipKey = `login-fail|${req.ip}`;
+    if (await ratelimit.over(db, ipKey, LOGIN_FAILS_PER_IP) || await ratelimit.hit(db, accountKey, LOGIN_PER_ACCOUNT)) {
       return res.status(429).render('auth/login', { title: 'Sign in', form: { email }, error: 'Too many attempts. Please wait 15 minutes and try again.' });
     }
     const user = email && await db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     const ok = user && (await bcrypt.compare(String(req.body.password || ''), user.password_hash));
     if (!ok) {
+      await ratelimit.hit(db, ipKey, LOGIN_FAILS_PER_IP);
       const error = user && !user.password_hash ? 'This account signs in with Google – use “Continue with Google”.' : 'Incorrect email or password.';
       return res.status(401).render('auth/login', { title: 'Sign in', form: { email }, error });
     }
     if (user.status !== 'active') {
       return res.status(403).render('auth/login', { title: 'Sign in', form: { email }, error: 'This account has been suspended. Please contact support@iftarparty.com.' });
     }
+    await ratelimit.clear(db, accountKey);
     const returnTo = req.session.returnTo;
     req.session.returnTo = null;
     req.session.userId = user.id;

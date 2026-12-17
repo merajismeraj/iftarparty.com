@@ -59,11 +59,11 @@ async function csrf(agent, url = '/login') {
   return m[1];
 }
 
+/** A date `days` after today in India (the app's calendar), as YYYY-MM-DD. */
 function futureDate(days = 30) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const d = new Date(`${require('../src/services/bookings').todayISO()}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 async function signupRestaurant(app) {

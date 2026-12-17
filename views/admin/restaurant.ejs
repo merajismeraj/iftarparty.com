@@ -13,6 +13,12 @@
 <% if (!venues.length || !menus.length) { %>
   <p class="flash flash-info"><strong>Coming Soon</strong></p>
 <% } %>
+<% if (locals.needsLocation) { %>
+  <form method="post" action="/admin/restaurants/<%= r.id %>/manage" class="flash flash-error">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="to" value="/restaurant/profile">
+    City “<%= r.city %>” isn’t recognised, so Iftar times use the default city’s sunset. <button class="link">Add its map location</button>.
+  </form>
+<% } %>
 
 <div class="two-col">
   <div class="card form-card">

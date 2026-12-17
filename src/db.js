@@ -344,6 +344,27 @@ const MIGRATIONS = [
   ALTER TABLE venues ADD COLUMN mosque_name text NOT NULL DEFAULT '';
   ALTER TABLE venues ADD COLUMN mosque_walk_minutes integer CHECK (mosque_walk_minutes BETWEEN 1 AND 60);
   `,
+  // v8: with sessions (v7) a venue can hold an Iftar and a later Dinner on the same night, so "one confirmed
+  // booking per night" is wrong: it made the second paid booking fail. Overlaps are prevented by
+  // sessions.clash() inside the serialised confirm/hold transactions instead.
+  `
+  DROP INDEX IF EXISTS bookings_one_confirmed_per_night;
+  `,
+  // v9: optional restaurant coordinates, so Iftar (sunset) times are exact for cities not in services/sunset.js.
+  `
+  ALTER TABLE restaurants ADD COLUMN latitude double precision CHECK (latitude BETWEEN -90 AND 90);
+  ALTER TABLE restaurants ADD COLUMN longitude double precision CHECK (longitude BETWEEN -180 AND 180);
+  `,
+  // v10: rate limits shared by every server instance (serverless instances don't share memory).
+  // Keys are SHA-256 hashes, so no email or IP address is stored.
+  `
+  CREATE TABLE rate_limits (
+    key          text PRIMARY KEY,
+    window_start timestamptz NOT NULL DEFAULT now(),
+    hits         integer NOT NULL DEFAULT 1
+  );
+  ALTER TABLE rate_limits ENABLE ROW LEVEL SECURITY;
+  `,
 ];
 
 /* --------------------------------------------------------------- drivers */

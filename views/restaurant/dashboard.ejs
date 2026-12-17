@@ -20,6 +20,9 @@
   <% } else if (restaurant.status !== 'approved') { %>
     <div class="flash flash-error"><strong>Your listing is <%= restaurant.status %>.</strong> Hosts can’t find or book your venues.<%= restaurant.status_note ? ` Reason: ${restaurant.status_note}` : '' %> Contact support@iftarparty.com.</div>
   <% } %>
+  <% if (locals.needsLocation) { %>
+    <div class="flash flash-error">We don’t recognise the city “<%= restaurant.city %>”, so Iftar times for your venues may be wrong. <a href="/restaurant/profile#location">Add your map location</a> to fix them.</div>
+  <% } %>
   <% if (!restaurant.payout_upi && !restaurant.payout_account) { %>
     <div class="flash flash-info">Add your <a href="/restaurant/profile#payout">payout details</a> (UPI or bank account) so we can transfer your earnings after each Iftar.</div>
   <% } %>
