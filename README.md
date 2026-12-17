@@ -164,12 +164,55 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
    ```
    `{{1}}` guest's first name · `{{2}}` party title · `{{3}}` date and time · `{{4}}` venue, restaurant, area · `{{5}}` RSVP link
 
+**The other WhatsApp messages.** Every email has a WhatsApp twin. Each one stays off until you set it up: submit the template (Utility), then set `AISENSY_<NAME>_CAMPAIGN` to its Live API campaign (AiSensy) or `WHATSAPP_<NAME>_TEMPLATE` to its name (Meta). **Admin → System check** lists every message, whether it's on, its setting and its variables, and sends a test of each. Team alerts go to the numbers in `ALERT_WHATSAPP` (comma-separated).
+
+| `<NAME>` | Suggested template | To | When | Variables |
+|---|---|---|---|---|
+| `HOST_REMINDER` | `iftar_host_reminder` | Host | Day before | `{{1}}` first name · `{{2}}` party title · `{{3}}` date and time · `{{4}}` RSVP summary · `{{5}}` guest list link |
+| `RESTAURANT_REMINDER` | `iftar_restaurant_reminder` | Restaurant | Day before | `{{1}}` restaurant · `{{2}}` venue · `{{3}}` date and time · `{{4}}` guests, menu and RSVPs · `{{5}}` dashboard link |
+| `BOOKING_CANCELLED` | `iftar_booking_cancelled` | Host | Admin cancels a booking | `{{1}}` first name · `{{2}}` party title · `{{3}}` date and venue · `{{4}}` reason and refund · `{{5}}` link |
+| `LISTING_STATUS` | `iftar_listing_status` | Restaurant | Listing approved, not approved or paused | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` what happened · `{{4}}` details · `{{5}}` dashboard link |
+| `PAYOUT` | `iftar_payout_sent` | Restaurant | Payout recorded | `{{1}}` first name · `{{2}}` amount · `{{3}}` bookings · `{{4}}` UTR · `{{5}}` payout history link |
+| `REQUEST_RECEIVED` | `iftar_request_received` | Host | Host asks to change or cancel | `{{1}}` first name · `{{2}}` change/cancellation · `{{3}}` party title · `{{4}}` booking link |
+| `REQUEST_UPDATE` | `iftar_request_update` | Host | Admin answers the request | `{{1}}` first name · `{{2}}` change/cancellation · `{{3}}` party title · `{{4}}` reply · `{{5}}` link |
+| `TEAM_REQUEST` | `iftar_team_request` | Team | Host asks to change or cancel | `{{1}}` change/cancellation · `{{2}}` booking · `{{3}}` host · `{{4}}` message · `{{5}}` admin link |
+| `TEAM_ERROR` | `iftar_team_error` | Team | Server error (once an hour per error) | `{{1}}` error · `{{2}}` where · `{{3}}` time |
+| `PARTNER_WELCOME` | `iftar_partner_welcome` | Restaurant | Admin sends a login link | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` email the link went to · `{{4}}` login page |
+| `REVIEW_HOST` | `iftar_review_update` | Host | Review published or sent back | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` update · `{{4}}` link |
+| `REVIEW_OWNER` | `iftar_review_owner` | Restaurant | New review, or reply sent back | `{{1}}` restaurant · `{{2}}` update · `{{3}}` reviews link |
+| `WAITLIST_OPEN` | `iftar_waitlist_open` | Waitlist | Restaurant starts taking bookings | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` venue link |
+
+Example wording (each must start and end with text, not a variable):
+
+```
+Assalamu Alaikum {{1}},
+
+Your payout of {{2}} for {{3}} has been sent.
+Transfer reference (UTR): {{4}}
+
+See your payout history: {{5}}
+
+It can take a few hours to show in your bank account.
+```
+
+```
+IftarParty alert: a server error.
+
+Error: {{1}}
+Where: {{2}}
+When: {{3}}
+
+Details are in your email.
+```
+
+Password-reset and email-confirmation links go by **email only**: phone numbers aren't verified, so a mistyped number would hand a stranger the link. The partner welcome on WhatsApp just points to the email.
+
 Without `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` (or `AISENSY_API_KEY`), messages are printed to the server log instead.
 
 ### Daily jobs, alerts and CI
 
 - **Reminders** go out from `/cron/daily`. On Vercel, `vercel.json` schedules it for 04:30 UTC (10:00 IST); set `CRON_SECRET` in the project's environment variables and Vercel sends it automatically. A long-running server (`npm start`) runs the same job every hour by itself. It's safe to run more than once: each booking is reminded once.
-- **Error alerts**: in production every server error is emailed to `ALERT_EMAIL` (or `ADMIN_EMAIL`), at most once an hour for the same error. Host cancel/change requests are emailed there too.
+- **Error alerts**: in production every server error is emailed to `ALERT_EMAIL` (or `ADMIN_EMAIL`), at most once an hour for the same error. Host cancel/change requests are emailed there too. With `ALERT_WHATSAPP` set (and the `TEAM_ERROR` / `TEAM_REQUEST` messages on), both also go to those WhatsApp numbers.
 - **CI**: `.github/workflows/test.yml` runs the test suite on every pull request and on pushes to `main`.
 
 > **Policy:** WhatsApp only allows business-initiated messages to people who expect them. Hosts add guests they know personally, but keep the templates factual and transactional. Meta may reclassify promotional-sounding text as *Marketing*, which costs more and can be filtered.

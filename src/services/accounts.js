@@ -66,6 +66,13 @@ async function sendVerification(db, user) {
 async function sendInvite(db, user, restaurantName) {
   if (!canEmail(user)) return null;
   const link = `${config.baseUrl}/reset/${await issue(db, user.id, 'invite')}`;
+  // WhatsApp only points to the email: a phone number typed by an admin isn't verified, so the
+  // one-time link itself never goes there.
+  notifications.whatsapp(db, {
+    key: 'partner_welcome', to: user.phone, name: user.name, kind: 'account',
+    params: [user.name.split(/\s+/)[0], restaurantName, user.email, `${config.baseUrl}/login`],
+    previewText: `${restaurantName} is on IftarParty. We emailed ${user.email} a link to set your password.`,
+  }).catch(() => {});
   return notifications.email(db, {
     to: user.email, kind: 'account', subject: `Your IftarParty partner account for ${restaurantName}`,
     eyebrow: 'Welcome to IftarParty', heading: `Set up your login for ${restaurantName}`,

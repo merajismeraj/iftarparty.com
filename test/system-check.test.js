@@ -74,7 +74,7 @@ describe('admin system check', () => {
       assert.equal(calls[0].campaignName, config.whatsapp.aisensy.cancelCampaign);
       assert.equal(calls[0].templateParams.length, 4);
       const page = await admin.get('/admin/system');
-      assert.match(page.text, /Cancellation notice test sent/);
+      assert.match(page.text, /Party cancelled test sent/);
       const audit = await db.prepare(`SELECT detail FROM admin_actions WHERE action = 'whatsapp.test' ORDER BY id DESC`).get();
       assert.match(audit.detail, /XXXX/);
       assert.doesNotMatch(audit.detail, /9876543210/);
@@ -103,22 +103,104 @@ describe('admin system check', () => {
 describe('optional WhatsApp messages with AiSensy', () => {
   const { db } = makeApp();
   const notifications = require('../src/services/notifications');
+  const wa = require('../src/services/whatsapp-messages');
   const realFetch = global.fetch;
-  after(() => { global.fetch = realFetch; config.whatsapp.aisensy.apiKey = ''; config.whatsapp.aisensy.confirmCampaign = ''; });
+  after(() => { global.fetch = realFetch; config.whatsapp.aisensy.apiKey = ''; config.whatsapp.aisensy.confirmCampaign = ''; config.whatsapp.more.PAYOUT.campaign = ''; });
 
   test('a campaign name alone turns a message on, and numbers get the country code', async () => {
     const calls = [];
     config.whatsapp.aisensy.apiKey = 'test-key';
     global.fetch = async (url, opts) => { calls.push(JSON.parse(opts.body)); return new Response('{}', { status: 200 }); };
-    assert.equal(notifications.optionalEnabled('', ''), false);
-    let r = await notifications.whatsapp(db, { to: '98765 43210', name: 'Aisha', template: '', campaign: '', params: ['a'], kind: 'confirmation' });
+    assert.equal(wa.enabled('confirm'), false);
+    assert.equal(wa.enabled('invite'), true);
+    let r = await notifications.whatsapp(db, { key: 'confirm', to: '98765 43210', name: 'Aisha', params: ['a'], kind: 'confirmation' });
     assert.equal(r.status, 'skipped');
     config.whatsapp.aisensy.confirmCampaign = 'booking_confirmed';
     assert.ok(systemcheck.whatsappTests().some((t) => t.key === 'confirm' && t.campaign === 'booking_confirmed'));
     assert.ok(!systemcheck.whatsappTests().some((t) => t.key === 'reminder'));
-    r = await notifications.whatsapp(db, { to: '98765 43210', name: 'Aisha', template: '', campaign: 'booking_confirmed', params: ['a'], kind: 'confirmation' });
+    r = await notifications.whatsapp(db, { key: 'confirm', to: '98765 43210', name: 'Aisha', params: ['a'], kind: 'confirmation' });
     assert.equal(r.status, 'sent');
     assert.equal(calls[0].campaignName, 'booking_confirmed');
     assert.equal(calls[0].destination, '+919876543210');
+  });
+
+  test('every message has a sample matching its variables, and the table lists them all', async () => {
+    for (const m of wa.MESSAGES) assert.equal(m.sample('Test').length, m.vars.length, m.key);
+    config.whatsapp.more.PAYOUT.campaign = 'payout_sent';
+    config.whatsapp.aisensy.apiKey = 'test-key';
+    const row = systemcheck.whatsappTable().find((m) => m.key === 'payout');
+    assert.equal(row.on, true);
+    assert.equal(row.envVar, 'AISENSY_PAYOUT_CAMPAIGN');
+    assert.equal(row.name, 'payout_sent');
+    config.whatsapp.aisensy.apiKey = '';
+  });
+});
+
+describe('every email has a WhatsApp twin once turned on', () => {
+  const { db } = makeApp();
+  const { futureDate, paidBooking: paid } = require('./helpers');
+  const notifications = require('../src/services/notifications');
+  const wa = require('../src/services/whatsapp-messages');
+  const svc = require('../src/services/bookings');
+  const checkout = require('../src/services/checkout');
+  const alerts = require('../src/services/alerts');
+  const realFetch = global.fetch;
+  const sent = [];
+  const saved = { more: JSON.parse(JSON.stringify(config.whatsapp.more)), alert: config.alertWhatsApp, alerts: alerts.state.enabled };
+
+  test('setup: AiSensy with every campaign named', () => {
+    config.whatsapp.aisensy.apiKey = 'test-key';
+    config.whatsapp.aisensy.confirmCampaign = 'c_confirm';
+    config.whatsapp.aisensy.restaurantCampaign = 'c_restaurant';
+    config.whatsapp.aisensy.reminderCampaign = 'c_reminder';
+    for (const k of Object.keys(config.whatsapp.more)) config.whatsapp.more[k].campaign = `c_${k.toLowerCase()}`;
+    config.alertWhatsApp = ['9000000001'];
+    global.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return new Response('{}', { status: 200 }); };
+    assert.ok(wa.MESSAGES.every((m) => wa.enabled(m.key)));
+  });
+  after(() => {
+    global.fetch = realFetch;
+    config.whatsapp.aisensy.apiKey = ''; config.whatsapp.aisensy.confirmCampaign = ''; config.whatsapp.aisensy.restaurantCampaign = ''; config.whatsapp.aisensy.reminderCampaign = '';
+    config.whatsapp.more = saved.more; config.alertWhatsApp = saved.alert; alerts.state.enabled = saved.alerts;
+  });
+
+  const to = (campaign) => sent.filter((m) => m.campaignName === campaign).map((m) => m.destination);
+
+  test('booking, reminders, requests, payout, listing, cancellation and errors', async () => {
+    const fx = await seedMarketplace(db);
+    const id = await paid(db, { ...fx, date: futureDate(1), guests: 20 });
+    assert.deepEqual(to('c_confirm'), ['+919812312312']);
+    assert.deepEqual(to('c_restaurant'), ['+919800000000']);
+
+    await notifications.sendReminders(db, { date: futureDate(1) });
+    assert.deepEqual(to('c_host_reminder'), ['+919812312312']);
+    assert.deepEqual(to('c_restaurant_reminder'), ['+919800000000']);
+
+    const b = await svc.getDetailed(db, id);
+    await notifications.requestCreated(db, { kind: 'change', message: 'Two more guests' }, b);
+    assert.deepEqual(to('c_request_received'), ['+919812312312']);
+    assert.deepEqual(to('c_team_request'), ['+919000000001']);
+    await notifications.requestResolved(db, { kind: 'change', status: 'resolved', resolution: 'Done' }, b);
+    assert.deepEqual(to('c_request_update'), ['+919812312312']);
+
+    await notifications.payoutSent(db, fx.restaurantId, 'UTR123', [id]);
+    assert.deepEqual(to('c_payout'), ['+919800000000']);
+    const payout = sent.find((m) => m.campaignName === 'c_payout');
+    assert.equal(payout.templateParams[3], 'UTR123');
+
+    await notifications.restaurantStatus(db, fx.restaurantId, 'suspended', 'Menu update');
+    assert.equal(sent.find((m) => m.campaignName === 'c_listing_status').templateParams[2], 'is paused on IftarParty');
+
+    await checkout.cancelBooking(db, id, { reason: 'Venue flooded', refundAmount: 0, notifyGuests: false });
+    assert.match(sent.find((m) => m.campaignName === 'c_booking_cancelled').templateParams[3], /Venue flooded/);
+
+    alerts.state.enabled = true;
+    await alerts.report(db, new Error('Boom for WhatsApp'));
+    assert.deepEqual(to('c_team_error'), ['+919000000001']);
+
+    const logged = await db.prepare(`SELECT DISTINCT kind FROM message_log WHERE channel = 'whatsapp'`).all();
+    assert.ok(logged.some((r) => r.kind === 'alert'));
+    // No template variable may be empty or contain a newline (Meta and AiSensy reject the message).
+    for (const m of sent) for (const p of m.templateParams) assert.ok(p && !/\n/.test(p), `${m.campaignName}: "${p}"`);
   });
 });

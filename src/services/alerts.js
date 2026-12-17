@@ -39,7 +39,14 @@ async function report(db, err, req = null) {
       String(err?.stack || '').split('\n').slice(0, 12).join('\n'),
     ].filter((l) => l !== null).join('\n');
     const html = `<pre style="font-family:ui-monospace,Menlo,monospace;font-size:12px;white-space:pre-wrap">${text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</pre>`;
-    const r = await notify.sendEmail({ to: config.alertEmail, subject: `[IftarParty error] ${String(err?.message || err).slice(0, 80)}`, text, html });
+    const [r] = await Promise.all([
+      notify.sendEmail({ to: config.alertEmail, subject: `[IftarParty error] ${String(err?.message || err).slice(0, 80)}`, text, html }),
+      require('./notifications').team(db, 'team_error', {
+        kind: 'alert',
+        params: [String(err?.message || err).slice(0, 200), where, new Date().toISOString()],
+        previewText: `IftarParty error: ${String(err?.message || err).slice(0, 200)} (${where})`,
+      }).catch(() => []),
+    ]);
     return r.status !== 'failed';
   } catch (e) {
     console.error('[alerts] could not send alert:', e.message);
