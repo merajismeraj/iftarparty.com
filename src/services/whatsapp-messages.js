@@ -74,6 +74,29 @@ const MESSAGES = [
     sample: (n) => [n, 'Test Restaurant', `${config.baseUrl}/`] },
 ];
 
+/** Suggested template wording (Utility category, English): body text with {{n}} in `vars` order. */
+const WORDING = {
+  "invite": "Assalamu Alaikum {{1}},\n\nYou're invited to {{2}}.\n\nWhen: {{3}}\nWhere: {{4}}\n\nPlease RSVP here: {{5}}\n\nWe look forward to breaking our fast together.",
+  "cancel": "Assalamu Alaikum {{1}},\n\n{{2}} on {{3}} at {{4}} has been cancelled.\n\nWe're sorry for the inconvenience.",
+  "confirm": "Assalamu Alaikum {{1}},\n\nYour booking for {{2}} is confirmed.\n\nWhen: {{3}}\nWhere: {{4}}\n\nAdd your guest list and see your receipt here: {{5}}\n\nThank you for booking with IftarParty.",
+  "restaurant": "New booking for {{1}}.\n\nVenue: {{2}}\nWhen: {{3}}\nBooking: {{4}}\n\nDetails are on your dashboard: {{5}}\n\nPlease keep this slot free for the host.",
+  "reminder": "Assalamu Alaikum {{1}},\n\nA reminder that {{2}} is tomorrow.\n\nWhen: {{3}}\nWhere: {{4}}\n\nYour RSVP: {{5}}\n\nSee you there, in shaa Allah.",
+  "host_reminder": "Assalamu Alaikum {{1}},\n\nYour Iftar {{2}} is tomorrow.\n\nWhen: {{3}}\nGuests so far: {{4}}\n\nYour guest list: {{5}}\n\nWe hope it's a blessed evening.",
+  "restaurant_reminder": "Reminder for {{1}}: a booking tomorrow.\n\nVenue: {{2}}\nWhen: {{3}}\nBooking: {{4}}\n\nDetails: {{5}}\n\nThank you for hosting with IftarParty.",
+  "booking_cancelled": "Assalamu Alaikum {{1}},\n\nYour booking {{2}} on {{3}} has been cancelled.\n\n{{4}}\n\nYour bookings: {{5}}\n\nReply here if you have any questions.",
+  "listing_status": "Assalamu Alaikum {{1}},\n\n{{2}} {{3}}.\n\n{{4}}\n\nYour dashboard: {{5}}\n\nThank you, the IftarParty team.",
+  "payout": "Assalamu Alaikum {{1}},\n\nYour payout of {{2}} for {{3}} has been sent.\nTransfer reference (UTR): {{4}}\n\nPayout history: {{5}}\n\nIt can take a few hours to show in your bank account.",
+  "request_received": "Assalamu Alaikum {{1}},\n\nWe've received your {{2}} request for {{3}}.\n\nYour booking: {{4}}\n\nWe'll reply within a day. Your booking stays confirmed until then.",
+  "request_update": "Assalamu Alaikum {{1}},\n\nAn update on your {{2}} request for {{3}}:\n\n{{4}}\n\nYour booking: {{5}}\n\nThank you, the IftarParty team.",
+  "team_request": "New host request: {{1}}.\n\nBooking: {{2}}\nHost: {{3}}\nMessage: {{4}}\n\nOpen it here: {{5}}\n\nPlease reply within a day.",
+  "team_error": "IftarParty alert: a server error.\n\nError: {{1}}\nWhere: {{2}}\nWhen: {{3}}\n\nDetails are in your email.",
+  "partner_welcome": "Assalamu Alaikum {{1}},\n\n{{2}} has been added to IftarParty.\n\nWe've emailed {{3}} a link to set your password.\n\nSign in here: {{4}}\n\nWelcome aboard.",
+  "review_host": "Assalamu Alaikum {{1}},\n\nAbout your review of {{2}}:\n\n{{3}}\n\nSee it here: {{4}}\n\nThank you for sharing your experience.",
+  "review_owner": "Review update for {{1}}.\n\n{{2}}\n\nSee your reviews: {{3}}\n\nThank you, the IftarParty team.",
+  "waitlist_open": "Assalamu Alaikum {{1}},\n\n{{2}} is now taking Iftar party bookings on IftarParty.\n\nSee venues, menus and prices: {{3}}\n\nYou're getting this because you joined the waitlist."
+};
+for (const m of MESSAGES) m.wording = WORDING[m.key];
+
 const byKey = Object.fromEntries(MESSAGES.map((m) => [m.key, m]));
 
 /** Template and campaign for a message right now (config can change in tests). */
@@ -93,4 +116,4 @@ function enabled(key) {
   return provider === 'meta' ? Boolean(m.template()) : Boolean(m.campaign() || m.template());
 }
 
-module.exports = { MESSAGES, byKey, names, enabled };
+module.exports = { MESSAGES, byKey, names, enabled, WORDING };

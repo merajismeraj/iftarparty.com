@@ -86,13 +86,15 @@ function whatsapp() {
   return check('whatsapp', 'WhatsApp', off.length ? 'warn' : 'ok', `${via}: ${on.length} of ${all.length} messages on. ${teamNote}`, fix);
 }
 
+const SUGGESTED = { confirm: 'iftar_booking_confirmed', restaurant: 'iftar_new_booking', reminder: 'iftar_reminder', payout: 'iftar_payout_sent', review_host: 'iftar_review_update' };
+
 /** Every WhatsApp message with whether it's on and which name turns it on, for the table on the page. */
 function whatsappTable() {
   const prov = notify.whatsappProvider();
   return waMessages.MESSAGES.map((m) => {
     const n = waMessages.names(m.key);
     return {
-      key: m.key, label: m.label, to: m.to, when: m.when, vars: m.vars, core: Boolean(m.core), on: waMessages.enabled(m.key),
+      key: m.key, label: m.label, to: m.to, when: m.when, vars: m.vars, wording: m.wording, suggested: m.core ? (n.template || n.campaign) : (SUGGESTED[m.key] || `iftar_${m.key}`), core: Boolean(m.core), on: waMessages.enabled(m.key),
       name: prov === 'aisensy' ? n.campaign : n.template,
       envVar: prov === 'meta' ? `WHATSAPP_${m.env}_TEMPLATE` : `AISENSY_${m.env}_CAMPAIGN`,
     };

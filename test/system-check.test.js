@@ -204,3 +204,12 @@ describe('every email has a WhatsApp twin once turned on', () => {
     for (const m of sent) for (const p of m.templateParams) assert.ok(p && !/\n/.test(p), `${m.campaignName}: "${p}"`);
   });
 });
+
+test('every WhatsApp message has template wording with exactly its variables', () => {
+  const wa = require('../src/services/whatsapp-messages');
+  for (const m of wa.MESSAGES) {
+    const found = [...new Set((m.wording.match(/\{\{(\d+)\}\}/g) || []))].length;
+    assert.equal(found, m.vars.length, m.key);
+    assert.doesNotMatch(m.wording, /^\{\{|\}\}$/, `${m.key} must start and end with text`);
+  }
+});
