@@ -33,7 +33,7 @@
       <td><span class="pill <%= m.on ? 'pill-ok' : 'pill-soft' %>"><%= m.on ? 'On' : 'Off' %></span></td>
       <td class="small"><% if (m.core) { %><span class="muted">Always on</span><% if (m.name) { %><br>“<%= m.name %>”<% } %><% } else { %><code><%= m.envVar %></code><% if (m.on) { %><br>“<%= m.name %>”<% } %><% } %></td>
       <td class="small muted"><%= m.vars.map((v, i) => `{{${i + 1}}} ${v}`).join(' · ') %>
-        <details><summary>Template wording</summary><p class="small">Name: <code><%= m.suggested %></code> · Category: Utility · Language: English</p><pre class="small" style="white-space:pre-wrap"><%= m.wording %></pre></details></td>
+        <details><summary>Template wording</summary><p class="small">Name: <code><%= m.suggested %></code> · Category: Utility · Language: English</p><p class="small"><strong>Template format</strong></p><pre class="small" style="white-space:pre-wrap"><%= m.wording %></pre><p class="small"><strong>Sample message</strong> (AiSensy asks for this next)</p><pre class="small" style="white-space:pre-wrap"><%= m.sampleMessage %></pre></details></td>
     </tr>
   <% }) %></tbody>
 </table></div>

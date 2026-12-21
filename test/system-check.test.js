@@ -211,5 +211,9 @@ test('every WhatsApp message has template wording with exactly its variables', (
     const found = [...new Set((m.wording.match(/\{\{(\d+)\}\}/g) || []))].length;
     assert.equal(found, m.vars.length, m.key);
     assert.doesNotMatch(m.wording, /^\{\{|\}\}$/, `${m.key} must start and end with text`);
+    // AiSensy / Meta rules: text between variables, at most 1024 characters, sample values filled in.
+    assert.doesNotMatch(m.wording, /\}\}\s*\{\{/, `${m.key}: two variables next to each other`);
+    assert.ok(m.wording.length <= 1024, m.key);
+    assert.doesNotMatch(wa.sampleMessage(m.key), /\{\{|\[undefined\]/, m.key);
   }
 });

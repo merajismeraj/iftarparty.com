@@ -84,7 +84,7 @@ const WORDING = {
   "host_reminder": "Assalamu Alaikum {{1}},\n\nYour Iftar {{2}} is tomorrow.\n\nWhen: {{3}}\nGuests so far: {{4}}\n\nYour guest list: {{5}}\n\nWe hope it's a blessed evening.",
   "restaurant_reminder": "Reminder for {{1}}: a booking tomorrow.\n\nVenue: {{2}}\nWhen: {{3}}\nBooking: {{4}}\n\nDetails: {{5}}\n\nThank you for hosting with IftarParty.",
   "booking_cancelled": "Assalamu Alaikum {{1}},\n\nYour booking {{2}} on {{3}} has been cancelled.\n\n{{4}}\n\nYour bookings: {{5}}\n\nReply here if you have any questions.",
-  "listing_status": "Assalamu Alaikum {{1}},\n\n{{2}} {{3}}.\n\n{{4}}\n\nYour dashboard: {{5}}\n\nThank you, the IftarParty team.",
+  "listing_status": "Assalamu Alaikum {{1}},\n\nAn update on your listing for {{2}}: it {{3}}.\n\n{{4}}\n\nYour dashboard: {{5}}\n\nThank you, the IftarParty team.",
   "payout": "Assalamu Alaikum {{1}},\n\nYour payout of {{2}} for {{3}} has been sent.\nTransfer reference (UTR): {{4}}\n\nPayout history: {{5}}\n\nIt can take a few hours to show in your bank account.",
   "request_received": "Assalamu Alaikum {{1}},\n\nWe've received your {{2}} request for {{3}}.\n\nYour booking: {{4}}\n\nWe'll reply within a day. Your booking stays confirmed until then.",
   "request_update": "Assalamu Alaikum {{1}},\n\nAn update on your {{2}} request for {{3}}:\n\n{{4}}\n\nYour booking: {{5}}\n\nThank you, the IftarParty team.",
@@ -96,6 +96,13 @@ const WORDING = {
   "waitlist_open": "Assalamu Alaikum {{1}},\n\n{{2}} is now taking Iftar party bookings on IftarParty.\n\nSee venues, menus and prices: {{3}}\n\nYou're getting this because you joined the waitlist."
 };
 for (const m of MESSAGES) m.wording = WORDING[m.key];
+
+/** The "sample message" AiSensy asks for: the wording with each {{n}} replaced by [sample value]. */
+function sampleMessage(key, name = 'Aisha') {
+  const m = byKey[key];
+  const values = m.sample(name);
+  return m.wording.replace(/\{\{(\d+)\}\}/g, (_, n) => `[${values[Number(n) - 1]}]`);
+}
 
 const byKey = Object.fromEntries(MESSAGES.map((m) => [m.key, m]));
 
@@ -116,4 +123,4 @@ function enabled(key) {
   return provider === 'meta' ? Boolean(m.template()) : Boolean(m.campaign() || m.template());
 }
 
-module.exports = { MESSAGES, byKey, names, enabled, WORDING };
+module.exports = { MESSAGES, byKey, names, enabled, WORDING, sampleMessage };

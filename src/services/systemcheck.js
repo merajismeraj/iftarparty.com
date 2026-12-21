@@ -94,7 +94,7 @@ function whatsappTable() {
   return waMessages.MESSAGES.map((m) => {
     const n = waMessages.names(m.key);
     return {
-      key: m.key, label: m.label, to: m.to, when: m.when, vars: m.vars, wording: m.wording, suggested: m.core ? (n.template || n.campaign) : (SUGGESTED[m.key] || `iftar_${m.key}`), core: Boolean(m.core), on: waMessages.enabled(m.key),
+      key: m.key, label: m.label, to: m.to, when: m.when, vars: m.vars, wording: m.wording, sampleMessage: waMessages.sampleMessage(m.key), suggested: m.core ? (n.template || n.campaign) : (SUGGESTED[m.key] || `iftar_${m.key}`), core: Boolean(m.core), on: waMessages.enabled(m.key),
       name: prov === 'aisensy' ? n.campaign : n.template,
       envVar: prov === 'meta' ? `WHATSAPP_${m.env}_TEMPLATE` : `AISENSY_${m.env}_CAMPAIGN`,
     };
