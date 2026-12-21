@@ -160,6 +160,11 @@ async function cancelBooking(db, bookingId, { reason, refundAmount, notifyGuests
     const guestLine = notifyGuests ? 'We have let your invited guests know by WhatsApp and email.' : 'Your guests have not been notified – please let them know.';
     const text = `Assalamu Alaikum ${b.host_name.split(' ')[0]},\n\nYour booking "${b.title}" at ${b.venue_name}, ${b.restaurant_name} on ${fmt.longDate(b.event_date)} has been cancelled.\n${reason ? `\nReason: ${reason}\n` : ''}\n${refundLine}\n${guestLine}\n\nIf you have questions, reply to this email.\n\n– IftarParty`;
     await notify.sendEmail({ to: b.host_email, subject: `Booking cancelled: ${b.title}`, text, html: `<pre style="font-family:Arial,sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>` });
+    await require('./notifications').whatsapp(db, {
+      key: 'booking_cancelled', to: b.host_phone, name: b.host_name, kind: 'cancellation', bookingId: b.id,
+      params: [b.host_name.split(' ')[0], b.title, `${fmt.longDate(b.event_date)} at ${b.venue_name}, ${b.restaurant_name}`, `${reason ? `Reason: ${reason}. ` : ''}${refundLine}`, `${config.baseUrl}/my-parties`],
+      previewText: `Your booking ${b.title} on ${fmt.longDate(b.event_date)} has been cancelled. ${refundLine}`,
+    });
   }
   let guestsNotified = 0;
   if (b.status === 'confirmed' && notifyGuests && b.event_date >= bookings.todayISO()) {

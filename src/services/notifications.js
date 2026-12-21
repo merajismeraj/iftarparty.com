@@ -17,6 +17,7 @@ const money = require('./money');
 const sessions = require('./sessions');
 const invites = require('./invites');
 const unclaimed = require('./unclaimed');
+const waMessages = require('./whatsapp-messages');
 
 const NOTICE_TEMPLATE = path.join(config.root, 'views', 'emails', 'notice.ejs');
 const FOOTER = 'IftarParty · Iftar venues at local restaurants';
@@ -53,11 +54,15 @@ async function email(db, { to, subject, eyebrow = '', heading, paragraphs = [], 
   }
 }
 
-/** Send a WhatsApp template message if that template is configured, and log it. */
-async function whatsapp(db, { to, name, template, campaign, params, previewText, kind, bookingId = null }) {
-  if (!template || !to) return { status: 'skipped' };
+/**
+ * Send one of the WhatsApp messages in services/whatsapp-messages.js if it's turned on, and log it.
+ * The number is normalised first (a 10-digit number gets the default country code).
+ */
+async function whatsapp(db, { key, to: raw, name, params, previewText, kind, bookingId = null }) {
+  const to = require('./guestlist').normalizePhone(raw);
+  if (!to || !waMessages.enabled(key)) return { status: 'skipped' };
   try {
-    const r = await notify.sendWhatsApp({ to, name, params, previewText, template, campaign: campaign || template });
+    const r = await notify.sendWhatsApp({ to, name, params, previewText, ...waMessages.names(key) });
     await invites.log(db, null, 'whatsapp', to, r, kind, bookingId);
     return r;
   } catch (err) {
@@ -81,6 +86,11 @@ function priceRows(b, addons = []) {
     ['Service fee', m(b.platform_fee)],
     ['Total paid', m(b.total_amount), true],
   ];
+}
+
+/** Send a team message (host requests, error alerts) to every ALERT_WHATSAPP number. */
+async function team(db, key, { params, previewText, kind, bookingId = null }) {
+  return Promise.all(config.alertWhatsApp.map((to) => whatsapp(db, { key, to, name: 'IftarParty team', params, previewText, kind, bookingId })));
 }
 
 async function restaurantContact(db, restaurantId) {
@@ -125,7 +135,7 @@ async function bookingConfirmed(db, bookingId) {
     }),
     whatsapp(db, {
       to: b.host_phone, name: b.host_name, kind: 'confirmation', bookingId: b.id,
-      template: config.whatsapp.confirmTemplate, campaign: config.whatsapp.aisensy.confirmCampaign,
+      key: 'confirm',
       // {{1}} host first name, {{2}} party title, {{3}} when, {{4}} venue, {{5}} booking link
       params: [firstName(b.host_name), b.title, whenLine(b), invites.venueLine(b), url(`/bookings/${b.id}`)],
       previewText: `Booking confirmed: ${b.title}, ${whenLine(b)} at ${venue}.`,
@@ -159,8 +169,8 @@ async function restaurantNewBooking(db, b, addons) {
       after: ['The payout is transferred after the event. Please keep this night and space free for the host.'],
     }),
     whatsapp(db, {
-      to: r.phone || r.owner_phone, name: r.owner_name, kind: 'new_booking', bookingId: b.id,
-      template: config.whatsapp.restaurantTemplate, campaign: config.whatsapp.aisensy.restaurantCampaign,
+      to: r.owner_phone || r.phone, name: r.owner_name, kind: 'new_booking', bookingId: b.id,
+      key: 'restaurant',
       // {{1}} restaurant name, {{2}} venue, {{3}} when, {{4}} guests and menu, {{5}} dashboard link
       params: [r.name, b.venue_name, whenLine(b), `${b.guest_count} guests, ${b.menu_name}`, url('/restaurant/bookings')],
       previewText: `New booking at ${r.name}: ${b.venue_name}, ${whenLine(b)}, ${b.guest_count} guests.`,
@@ -169,11 +179,11 @@ async function restaurantNewBooking(db, b, addons) {
 }
 
 const STATUS_NOTICE = {
-  approved: { subject: 'Your listing is live on IftarParty', eyebrow: 'Listing approved', heading: (r) => `${r.name} is live`,
+  approved: { whatsapp: 'is live on IftarParty', subject: 'Your listing is live on IftarParty', eyebrow: 'Listing approved', heading: (r) => `${r.name} is live`,
     text: () => 'Your venues now appear in search and hosts can book them. Keep your menus, photos and closed dates up to date.' },
-  rejected: { subject: 'Your IftarParty listing needs changes', eyebrow: 'Listing not approved', heading: (r) => `${r.name} wasn’t approved`,
+  rejected: { whatsapp: 'wasn’t approved yet', subject: 'Your IftarParty listing needs changes', eyebrow: 'Listing not approved', heading: (r) => `${r.name} wasn’t approved`,
     text: (note) => `Our team couldn’t approve your listing yet. Reason: ${note}. Update your listing and reply to this email when it’s ready for another look.` },
-  suspended: { subject: 'Your IftarParty listing is paused', eyebrow: 'Listing suspended', heading: (r) => `${r.name} is paused`,
+  suspended: { whatsapp: 'is paused on IftarParty', subject: 'Your IftarParty listing is paused', eyebrow: 'Listing suspended', heading: (r) => `${r.name} is paused`,
     text: (note) => `Your venues are hidden from search for now. Reason: ${note}. Existing bookings stay in place. Reply to this email if you have questions.` },
 };
 
@@ -183,11 +193,19 @@ async function restaurantStatus(db, restaurantId, status, note = '') {
   if (!n) return null;
   const r = await restaurantContact(db, restaurantId);
   if (!r) return null;
-  return email(db, {
-    to: r.owner_email, kind: 'restaurant_status', subject: n.subject, eyebrow: n.eyebrow, heading: n.heading(r),
-    paragraphs: [`Assalamu Alaikum ${firstName(r.owner_name)},`, n.text(note || 'not given')],
-    button: { label: 'Open your dashboard', url: url('/restaurant') },
-  });
+  const [mail] = await Promise.all([
+    email(db, {
+      to: r.owner_email, kind: 'restaurant_status', subject: n.subject, eyebrow: n.eyebrow, heading: n.heading(r),
+      paragraphs: [`Assalamu Alaikum ${firstName(r.owner_name)},`, n.text(note || 'not given')],
+      button: { label: 'Open your dashboard', url: url('/restaurant') },
+    }),
+    whatsapp(db, {
+      key: 'listing_status', to: r.owner_phone || r.phone, name: r.owner_name, kind: 'restaurant_status',
+      params: [firstName(r.owner_name), r.name, n.whatsapp, n.text(note || 'not given'), url('/restaurant')],
+      previewText: `${r.name} ${n.whatsapp}. ${n.text(note || 'not given')}`,
+    }),
+  ]);
+  return mail;
 }
 
 /** Tell a restaurant a payout was sent. */
@@ -201,6 +219,11 @@ async function payoutSent(db, restaurantId, reference, bookingIds) {
   ).all(...bookingIds);
   const total = rows.reduce((s, x) => s + x.amount, 0);
   const currency = rows[0]?.currency || config.currency;
+  whatsapp(db, {
+    key: 'payout', to: r.owner_phone || r.phone, name: r.owner_name, kind: 'payout',
+    params: [firstName(r.owner_name), money.format(total, currency), `${rows.length} booking${rows.length === 1 ? '' : 's'}`, reference, url('/restaurant/payouts')],
+    previewText: `Payout sent: ${money.format(total, currency)} for ${rows.length} booking(s), ref ${reference}.`,
+  }).catch(() => {});
   return email(db, {
     to: r.owner_email, kind: 'payout', subject: `Payout sent: ${money.format(total, currency)} (ref ${reference})`,
     eyebrow: 'Payout sent', heading: money.format(total, currency),
@@ -237,12 +260,28 @@ async function requestCreated(db, request, b) {
       ],
       button: { label: 'View your booking', url: url(`/bookings/${b.id}`) },
     }),
+    whatsapp(db, {
+      key: 'request_received', to: b.host_phone, name: b.host_name, kind: 'request', bookingId: b.id,
+      params: [firstName(b.host_name), label, b.title, url(`/bookings/${b.id}`)],
+      previewText: `We received your ${label} request for ${b.title}. We’ll reply within a day.`,
+    }),
+    team(db, 'team_request', {
+      kind: 'request', bookingId: b.id,
+      params: [label, `#${b.id} ${b.title}`, b.host_name, request.message || '(no details given)', url(`/admin/bookings/${b.id}#requests`)],
+      previewText: `New ${label} request on booking #${b.id} from ${b.host_name}: ${request.message || '(no details given)'}`,
+    }),
   ]);
 }
 
 /** Tell the host what was decided on their request. */
 async function requestResolved(db, request, b) {
   const label = request.kind === 'cancel' ? 'cancellation' : 'change';
+  const reply = request.resolution || (request.status === 'declined' ? 'We couldn’t make this change.' : 'Your request has been handled.');
+  whatsapp(db, {
+    key: 'request_update', to: b.host_phone, name: b.host_name, kind: 'request', bookingId: b.id,
+    params: [firstName(b.host_name), label, b.title, reply, url(b.status === 'confirmed' ? `/bookings/${b.id}` : '/my-parties')],
+    previewText: `Update on your ${label} request for ${b.title}: ${reply}`,
+  }).catch(() => {});
   return email(db, {
     to: b.host_email, kind: 'request', bookingId: b.id,
     subject: `Update on your ${label} request – ${b.title}`,
@@ -295,7 +334,7 @@ async function remindOne(db, b) {
       }),
       g.phone && whatsapp(db, {
         to: g.phone, name: g.name, kind: 'reminder', bookingId: b.id,
-        template: config.whatsapp.reminderTemplate, campaign: config.whatsapp.aisensy.reminderCampaign,
+        key: 'reminder',
         // {{1}} guest first name, {{2}} party title, {{3}} when, {{4}} venue, {{5}} RSVP link
         params: [firstName(g.name), b.title, whenLine(b), invites.venueLine(b), link],
         previewText: `Reminder: ${b.title} is tomorrow, ${whenLine(b)} at ${b.venue_name}. ${link}`,
@@ -327,10 +366,20 @@ async function remindOne(db, b) {
       ],
       button: { label: 'Booking details', url: url('/restaurant/bookings') },
     }),
+    whatsapp(db, {
+      key: 'host_reminder', to: b.host_phone, name: b.host_name, kind: 'reminder', bookingId: b.id,
+      params: [firstName(b.host_name), b.title, whenLine(b), `${r.yes} coming (${r.headcount} people), ${r.maybe} maybe, ${r.pending} no reply`, url(`/bookings/${b.id}#guests`)],
+      previewText: `Your Iftar ${b.title} is tomorrow, ${whenLine(b)}. ${r.headcount} people coming so far.`,
+    }),
+    contact && whatsapp(db, {
+      key: 'restaurant_reminder', to: contact.owner_phone || contact.phone, name: contact.owner_name, kind: 'reminder', bookingId: b.id,
+      params: [contact.name, b.venue_name, whenLine(b), `${b.guest_count} guests, ${b.menu_name}, ${r.headcount} confirmed`, url('/restaurant/bookings')],
+      previewText: `Booking tomorrow at ${b.venue_name}: ${whenLine(b)}, ${b.guest_count} guests.`,
+    }),
   ]);
   return list.length;
 }
 
 module.exports = {
-  email, whatsapp, priceRows, bookingConfirmed, restaurantStatus, payoutSent, requestCreated, requestResolved, sendReminders, noticeText,
+  email, whatsapp, team, priceRows, bookingConfirmed, restaurantStatus, payoutSent, requestCreated, requestResolved, sendReminders, noticeText,
 };

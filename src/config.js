@@ -101,7 +101,14 @@ const config = {
       reminderCampaign: env.AISENSY_REMINDER_CAMPAIGN || '',
       endpoint: 'https://backend.aisensy.com/campaign/t1/api/v2',
     },
+    // The other optional messages (see services/whatsapp-messages.js): each is off until its template name
+    // (Meta) or campaign name (AiSensy) is set, e.g. WHATSAPP_PAYOUT_TEMPLATE / AISENSY_PAYOUT_CAMPAIGN.
+    more: Object.fromEntries(['HOST_REMINDER', 'RESTAURANT_REMINDER', 'BOOKING_CANCELLED', 'LISTING_STATUS', 'PAYOUT',
+      'REQUEST_RECEIVED', 'REQUEST_UPDATE', 'TEAM_REQUEST', 'TEAM_ERROR', 'PARTNER_WELCOME', 'REVIEW_HOST', 'REVIEW_OWNER', 'WAITLIST_OPEN']
+      .map((k) => [k, { template: env[`WHATSAPP_${k}_TEMPLATE`] || '', campaign: env[`AISENSY_${k}_CAMPAIGN`] || '' }])),
   },
+  // Team WhatsApp numbers for host requests and error alerts (comma-separated, with or without +91).
+  alertWhatsApp: String(env.ALERT_WHATSAPP || '').split(',').map((s) => s.trim()).filter(Boolean),
   // Where server error alerts and host requests go (falls back to ADMIN_EMAIL, then the contact email).
   alertEmail: env.ALERT_EMAIL || env.ADMIN_EMAIL || env.CONTACT_EMAIL || 'support@iftarparty.com',
   // Vercel Cron sends "Authorization: Bearer $CRON_SECRET" to /cron/daily.

@@ -91,13 +91,16 @@ async function published(db, restaurantId, limit = 20) {
 async function detailed(db, reviewId) {
   return await db.prepare(
     `SELECT rv.*, u.name AS host_name, u.email AS host_email, r.name AS restaurant_name, v.name AS venue_name,
-            o.email AS owner_email, b.event_date, b.title AS booking_title
+            o.email AS owner_email, u.phone AS host_phone, o.phone AS owner_phone, r.phone AS restaurant_phone, o.name AS owner_name, b.event_date, b.title AS booking_title
      FROM reviews rv JOIN users u ON u.id = rv.host_id JOIN restaurants r ON r.id = rv.restaurant_id
      JOIN users o ON o.id = r.owner_id JOIN venues v ON v.id = rv.venue_id JOIN bookings b ON b.id = rv.booking_id
      WHERE rv.id = ?`
   ).get(reviewId);
 }
 
+// The WhatsApp side of each email (sent only once that message's template/campaign is set up).
+const wa = (db, key, to, name, params, previewText) => require('./notifications').whatsapp(db, { key, to, name, params, previewText, kind: 'review' }).catch(() => {});
+const first = (name) => String(name || '').trim().split(/\s+/)[0] || 'there';
 const mail = (to, subject, text) => notify.sendEmail({ to, subject, text, html: `<p style="font-family:Arial,sans-serif;white-space:pre-line">${String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))}</p>` });
 
 /** Approve or reject a review. Rejection requires a note, which the host sees. */
@@ -114,8 +117,11 @@ async function moderate(db, reviewId, { decision, note }) {
   if (status === 'approved') {
     await mail(rv.host_email, 'Your review is live', `JazakAllah khair for reviewing ${rv.restaurant_name}. Your review is now published:\n${venueUrl}`);
     await mail(rv.owner_email, `New ${rv.rating}★ review for ${rv.restaurant_name}`, `A host reviewed ${rv.venue_name}. Read it and reply from your dashboard:\n${config.baseUrl}/restaurant/reviews`);
+    await wa(db, 'review_host', rv.host_phone, rv.host_name, [first(rv.host_name), rv.restaurant_name, 'JazakAllah khair, your review is now published.', venueUrl], `Your review of ${rv.restaurant_name} is live.`);
+    await wa(db, 'review_owner', rv.owner_phone || rv.restaurant_phone, rv.owner_name, [rv.restaurant_name, `New ${rv.rating}★ review of ${rv.venue_name}.`, `${config.baseUrl}/restaurant/reviews`], `New ${rv.rating}★ review for ${rv.restaurant_name}.`);
   } else {
     await mail(rv.host_email, 'Your review needs changes', `Your review of ${rv.restaurant_name} wasn't published.\nReason: ${clean}\n\nYou can edit and resubmit it here:\n${config.baseUrl}/bookings/${rv.booking_id}/review`);
+    await wa(db, 'review_host', rv.host_phone, rv.host_name, [first(rv.host_name), rv.restaurant_name, `Your review wasn't published. Reason: ${clean}. You can edit and resubmit it.`, `${config.baseUrl}/bookings/${rv.booking_id}/review`], `Your review of ${rv.restaurant_name} needs changes: ${clean}`);
   }
   return status;
 }
@@ -140,6 +146,7 @@ async function moderateReply(db, reviewId, { decision, note }) {
   await db.prepare('UPDATE reviews SET reply_status = ?, reply_note = ? WHERE id = ?').run(status, clean, rv.id);
   if (status === 'rejected') {
     await mail(rv.owner_email, 'Your review reply needs changes', `Your reply to a review of ${rv.restaurant_name} wasn't published.\nReason: ${clean}\n\nEdit it here: ${config.baseUrl}/restaurant/reviews`);
+    await wa(db, 'review_owner', rv.owner_phone || rv.restaurant_phone, rv.owner_name, [rv.restaurant_name, `Your reply to a review wasn't published. Reason: ${clean}.`, `${config.baseUrl}/restaurant/reviews`], `Your review reply needs changes: ${clean}`);
   }
   return status;
 }

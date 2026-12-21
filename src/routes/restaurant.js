@@ -251,7 +251,7 @@ module.exports = (db) => {
     const b = req.body;
     const form = {
       name: str(b.name, 120), description: str(b.description), cuisine: str(b.cuisine, 200),
-      address: str(b.address, 300), area: str(b.area, 120), city: str(b.city, 120), phone: str(b.phone, 30),
+      address: str(b.address, 300), area: str(b.area, 120), city: str(b.city, 120), phone: (require('../services/guestlist').normalizePhone(b.phone) || str(b.phone, 30)),
       payout_name: str(b.payout_name, 120), payout_upi: str(b.payout_upi, 120),
       payout_account: str(b.payout_account, 34).replace(/\s/g, ''), payout_ifsc: str(b.payout_ifsc, 11).toUpperCase(),
       location: str(b.location, 60),

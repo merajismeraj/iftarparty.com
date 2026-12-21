@@ -13,6 +13,7 @@ const storage = require('./storage');
 const google = require('./google');
 const alerts = require('./alerts');
 const settings = require('./settings');
+const waMessages = require('./whatsapp-messages');
 
 const check = (key, label, status, detail, fix = '') => ({ key, label, status, detail, fix });
 
@@ -72,15 +73,32 @@ async function email() {
 function whatsapp() {
   const prov = notify.whatsappProvider();
   const w = config.whatsapp;
-  const a = w.aisensy;
-  const optional = [['Booking confirmation', w.confirmTemplate, a.confirmCampaign], ['Restaurant alert', w.restaurantTemplate, a.restaurantCampaign], ['Guest reminder', w.reminderTemplate, a.reminderCampaign]];
-  const opt = optional.map(([label, t, c]) => `${label}: ${t ? (prov === 'aisensy' ? c || t : t) : 'off'}`).join(' · ');
-  if (!prov) return check('whatsapp', 'WhatsApp', config.isProduction ? 'warn' : 'off', 'Not configured: invites go by email only (WhatsApp messages are logged).', 'Set AISENSY_API_KEY (or WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID).');
-  const main = prov === 'aisensy'
-    ? `AiSensy. Campaigns: invite “${a.inviteCampaign}”, cancellation “${a.cancelCampaign}”.`
-    : `Meta Cloud API. Templates: “${w.templateName}”, “${w.cancelTemplateName}”${w.appSecret && w.verifyToken ? '; delivery receipts on' : '; delivery receipts off'}.`;
-  return check('whatsapp', 'WhatsApp', 'ok', `${main} Optional: ${opt}.`,
-    prov === 'aisensy' ? 'A key alone doesn’t prove each campaign is Live: send a test of each message below.' : 'Send a test below to confirm the templates are approved.');
+  if (!prov) return check('whatsapp', 'WhatsApp', config.isProduction ? 'warn' : 'off', 'Not configured: everything goes by email only (WhatsApp messages are logged).', 'Set AISENSY_API_KEY (or WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID).');
+  const all = waMessages.MESSAGES;
+  const on = all.filter((m) => waMessages.enabled(m.key));
+  const off = all.filter((m) => !waMessages.enabled(m.key));
+  const via = prov === 'aisensy' ? 'AiSensy' : `Meta Cloud API${w.appSecret && w.verifyToken ? ' (delivery receipts on)' : ''}`;
+  const teamNote = config.alertWhatsApp.length ? `Team alerts go to ${config.alertWhatsApp.length} number${config.alertWhatsApp.length === 1 ? '' : 's'} (ALERT_WHATSAPP).` : 'ALERT_WHATSAPP is not set, so team alerts (host requests, errors) go by email only.';
+  const fix = [
+    off.length ? `To turn on the rest, approve each template and set its ${prov === 'aisensy' ? 'AISENSY_<NAME>_CAMPAIGN' : 'WHATSAPP_<NAME>_TEMPLATE'} (see the table below).` : '',
+    prov === 'aisensy' ? 'A key alone doesn’t prove a campaign is Live: send a test of each message below.' : 'Send a test below to confirm each template is approved.',
+  ].filter(Boolean).join(' ');
+  return check('whatsapp', 'WhatsApp', off.length ? 'warn' : 'ok', `${via}: ${on.length} of ${all.length} messages on. ${teamNote}`, fix);
+}
+
+const SUGGESTED = { confirm: 'iftar_booking_confirmed', restaurant: 'iftar_new_booking', reminder: 'iftar_reminder', payout: 'iftar_payout_sent', review_host: 'iftar_review_update' };
+
+/** Every WhatsApp message with whether it's on and which name turns it on, for the table on the page. */
+function whatsappTable() {
+  const prov = notify.whatsappProvider();
+  return waMessages.MESSAGES.map((m) => {
+    const n = waMessages.names(m.key);
+    return {
+      key: m.key, label: m.label, to: m.to, when: m.when, vars: m.vars, wording: m.wording, sampleMessage: waMessages.sampleMessage(m.key), suggested: m.core ? (n.template || n.campaign) : (SUGGESTED[m.key] || `iftar_${m.key}`), core: Boolean(m.core), on: waMessages.enabled(m.key),
+      name: prov === 'aisensy' ? n.campaign : n.template,
+      envVar: prov === 'meta' ? `WHATSAPP_${m.env}_TEMPLATE` : `AISENSY_${m.env}_CAMPAIGN`,
+    };
+  });
 }
 
 async function photos() {
@@ -139,19 +157,10 @@ async function runAll(db) {
   return { list, summary: { fail: count('fail'), warn: count('warn'), ok: count('ok'), off: count('off') } };
 }
 
-/** The WhatsApp messages an admin can test, with sample parameters in each template's order. */
+/** The WhatsApp messages an admin can test: those turned on, with sample variables in template order. */
 function whatsappTests() {
-  const w = config.whatsapp;
-  const a = w.aisensy;
-  const link = `${config.baseUrl}/`;
-  const when = 'Friday, 20 February 2026, 6:00 PM – 7:30 PM';
-  return [
-    { key: 'invite', label: 'Guest invitation', template: w.templateName, campaign: a.inviteCampaign, params: (n) => [n, 'IftarParty test invitation', when, 'Test venue, IftarParty', link] },
-    { key: 'cancel', label: 'Cancellation notice', template: w.cancelTemplateName, campaign: a.cancelCampaign, params: (n) => [n, 'IftarParty test invitation', 'Friday, 20 February 2026', 'Test venue, IftarParty'] },
-    { key: 'confirm', label: 'Booking confirmation (host)', template: w.confirmTemplate, campaign: a.confirmCampaign || w.confirmTemplate, params: (n) => [n, 'IftarParty test booking', when, 'Test venue, IftarParty', link] },
-    { key: 'restaurant', label: 'New-booking alert (restaurant)', template: w.restaurantTemplate, campaign: a.restaurantCampaign || w.restaurantTemplate, params: () => ['Test Restaurant', 'Test venue', when, '25 guests, Test menu', link] },
-    { key: 'reminder', label: 'Day-before reminder (guest)', template: w.reminderTemplate, campaign: a.reminderCampaign || w.reminderTemplate, params: (n) => [n, 'IftarParty test invitation', when, 'Test venue, IftarParty', link] },
-  ].filter((t) => t.template);
+  return waMessages.MESSAGES.filter((m) => waMessages.enabled(m.key))
+    .map((m) => ({ key: m.key, label: m.label, ...waMessages.names(m.key), params: m.sample }));
 }
 
-module.exports = { runAll, whatsappTests };
+module.exports = { runAll, whatsappTests, whatsappTable };

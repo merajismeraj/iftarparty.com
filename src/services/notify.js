@@ -124,12 +124,18 @@ async function sendViaAiSensy({ to, params, template, name, campaign }) {
       signal: AbortSignal.timeout(15_000),
     });
     const text = await res.text();
+    let body = {};
+    try { body = JSON.parse(text); } catch { /* plain text */ }
     if (!res.ok) {
-      let why = text;
-      try { const b = JSON.parse(text); why = b.message || b.error || b.errorMessage || text; } catch { /* plain text */ }
-      return { status: 'failed', detail: `AiSensy HTTP ${res.status}: ${String(why).slice(0, 300)}` };
+      // { message, name: "ERR400", errorCode, errorMessage, aisTraceId }, or { name: "PlatformError", message: "Unauthorized" }
+      // for a bad API key. AiSensy support asks for the aisTraceId.
+      const why = [body.message, body.errorMessage].filter((x, i, a) => x && a.indexOf(x) === i).join(' – ') || text;
+      const hint = res.status === 401 ? ' (check AISENSY_API_KEY: Developer → API Campaign key)' : '';
+      return { status: 'failed', detail: `AiSensy HTTP ${res.status}: ${String(why).slice(0, 300)}${hint}${body.aisTraceId ? ` [trace ${body.aisTraceId}]` : ''}` };
     }
-    return { status: 'sent', detail: `AiSensy campaign ${campaignName}`, providerId: null };
+    // 200 means accepted and queued, not delivered: delivery failures show in AiSensy's campaign report.
+    const id = body.submitted_message_id || '';
+    return { status: 'sent', detail: `AiSensy campaign ${campaignName}${id ? ` · ${id}` : ''}`, providerId: id || null };
   } catch (err) {
     return { status: 'failed', detail: `AiSensy unreachable: ${err.message}` };
   }

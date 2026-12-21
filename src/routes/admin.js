@@ -21,7 +21,7 @@ const { normalizeEmail, normalizePhone } = require('../services/guestlist');
 const PAGE_SIZE = 25;
 const RESTAURANT_STATUSES = ['unclaimed', 'pending', 'approved', 'rejected', 'suspended'];
 const BOOKING_STATUSES = ['confirmed', 'pending_payment', 'cancelled', 'expired'];
-const MESSAGE_KINDS = ['invite', 'cancellation', 'reminder', 'confirmation', 'new_booking', 'restaurant_status', 'request', 'payout', 'account'];
+const MESSAGE_KINDS = ['invite', 'cancellation', 'reminder', 'confirmation', 'new_booking', 'restaurant_status', 'request', 'payout', 'account', 'review', 'waitlist', 'alert'];
 
 const like = (s) => `%${String(s).trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 const pageOf = (q) => Math.max(1, Number.parseInt(q.page, 10) || 1);
@@ -247,7 +247,7 @@ module.exports = (db) => {
     }
     const out = await waitlist.notifyOpen(db, r.id);
     await audit.log(db, req.user.id, 'restaurant.waitlist_notify', 'restaurant', r.id, `${out.sent} emailed, ${out.failed} failed`);
-    req.flash(out.failed ? 'error' : 'success', `Emailed ${out.sent} on the waitlist${out.failed ? `; ${out.failed} failed – try again` : ''}.${out.phoneOnly ? ` ${out.phoneOnly} left a mobile only – message them from the list.` : ''}`);
+    req.flash(out.failed ? 'error' : 'success', `Notified ${out.sent} on the waitlist${out.failed ? `; ${out.failed} failed – try again` : ''}.${out.phoneOnly ? ` ${out.phoneOnly} left a mobile only – message them from the list.` : ''}`);
     res.redirect(`/admin/restaurants/${r.id}#waitlist`);
   });
 
@@ -681,7 +681,7 @@ module.exports = (db) => {
   const systemcheck = require('../services/systemcheck');
   router.get('/system', async (req, res) => {
     const result = await systemcheck.runAll(db);
-    res.render('admin/system', { title: 'System check', ...result, waTests: systemcheck.whatsappTests(), notify: require('../services/notify') });
+    res.render('admin/system', { title: 'System check', ...result, waTests: systemcheck.whatsappTests(), waTable: systemcheck.whatsappTable(), notify: require('../services/notify') });
   });
 
   router.post('/system/email-test', async (req, res) => {

@@ -423,6 +423,12 @@ const MIGRATIONS = [
   ALTER TABLE booking_requests ENABLE ROW LEVEL SECURITY;
   ALTER TABLE closed_dates ENABLE ROW LEVEL SECURITY;
   `,
+  // v12: WhatsApp messages for reviews, waitlist notices and team error alerts are logged too.
+  `
+  ALTER TABLE message_log DROP CONSTRAINT message_log_kind_check;
+  ALTER TABLE message_log ADD CONSTRAINT message_log_kind_check CHECK (kind IN
+    ('invite', 'cancellation', 'confirmation', 'new_booking', 'restaurant_status', 'reminder', 'request', 'payout', 'account', 'review', 'waitlist', 'alert'));
+  `,
 ];
 
 /* --------------------------------------------------------------- drivers */

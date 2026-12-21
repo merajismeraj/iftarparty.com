@@ -80,7 +80,7 @@ describe('coming soon + waitlist', () => {
     assert.ok(told[0].notified_at, 'email entry notified');
     assert.equal(told[1].notified_at, null, 'mobile-only entry left for manual contact');
     page = await admin.get(`/admin/restaurants/${soon}`);
-    assert.match(page.text, /Emailed 1 on the waitlist\. 1 left a mobile only/);
+    assert.match(page.text, /Notified 1 on the waitlist\. 1 left a mobile only/);
     assert.ok(await db.prepare(`SELECT 1 FROM admin_actions WHERE action = 'restaurant.waitlist_notify'`).get());
   });
 });
