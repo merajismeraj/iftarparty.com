@@ -10,10 +10,23 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 class BookingError extends Error {}
 
+/** Today's date in India (IST), whatever the server's own time zone is (UTC on Vercel). */
 function todayISO() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return sessions.nowIST().date;
+}
+
+/** The ISO date `days` after `iso`. */
+function addDays(iso, days) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The restaurant's closure for this venue (or all its venues) on a date, if any. */
+async function closedOn(db, venue, date) {
+  return db.prepare(
+    `SELECT * FROM closed_dates WHERE restaurant_id = ? AND date = ? AND (venue_id IS NULL OR venue_id = ?) ORDER BY venue_id NULLS FIRST LIMIT 1`
+  ).get(venue.restaurant_id, date, venue.id);
 }
 
 function isValidDate(s) {
@@ -28,18 +41,6 @@ async function expireStaleHolds(db) {
     `UPDATE bookings SET status = 'expired'
      WHERE status = 'pending_payment' AND hold_expires_at <= ?`
   ).run(new Date().toISOString());
-}
-
-/** The booking (confirmed, or still-held) occupying a venue on a date, if any. */
-async function blockingBooking(db, venueId, date) {
-  return await db
-    .prepare(
-      `SELECT b.*, u.name AS host_name FROM bookings b JOIN users u ON u.id = b.host_id
-       WHERE b.venue_id = ? AND b.event_date = ?
-         AND (b.status = 'confirmed' OR (b.status = 'pending_payment' AND b.hold_expires_at > ?))
-       LIMIT 1`
-    )
-    .get(venueId, date, new Date().toISOString());
 }
 
 /** Upcoming confirmed reservations for a venue, labelled "Iftar Party by <host>". */
@@ -72,10 +73,11 @@ async function createHold(db, { venueId, menuId, hostId, eventDate, guestCount, 
   return transaction(db, async () => {
     await expireStaleHolds(db);
     const venue = await db.prepare(
-      `SELECT v.*, r.city FROM venues v JOIN restaurants r ON r.id = v.restaurant_id
+      `SELECT v.*, r.city, r.latitude, r.longitude FROM venues v JOIN restaurants r ON r.id = v.restaurant_id
        WHERE v.id = ? AND v.active = 1 AND r.status = 'approved'`
     ).get(venueId);
     if (!venue) throw new BookingError('This venue is no longer available.');
+    if (await closedOn(db, venue, eventDate)) throw new BookingError(`${venue.name} is closed for bookings on that date. Please pick another date.`);
     const menu = await db
       .prepare('SELECT * FROM menus WHERE id = ? AND restaurant_id = ? AND active = 1')
       .get(menuId, venue.restaurant_id);
@@ -242,6 +244,6 @@ async function rsvpSummary(db, bookingId) {
 }
 
 module.exports = {
-  BookingError, todayISO, isValidDate, expireStaleHolds, blockingBooking, upcomingReservations,
+  BookingError, todayISO, addDays, closedOn, isValidDate, expireStaleHolds, upcomingReservations,
   partyTitle, createHold, confirmPayment, getDetailed, rsvpSummary, bookingAddons,
 };

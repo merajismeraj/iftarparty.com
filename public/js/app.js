@@ -608,6 +608,7 @@ document.documentElement.classList.add('js');
     document.addEventListener('click', (e) => {
       const el = e.target.closest('[data-confirm]');
       if (el && el.dataset.confirm && !window.confirm(el.dataset.confirm)) e.preventDefault();
+      if (e.target.closest('[data-print]')) window.print();
     });
   });
 })();

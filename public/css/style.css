@@ -882,3 +882,18 @@ th { background: #f0f7f7; }
 .seat-row .field { margin: 0; }
 .seat-row .seat-name { grid-column: 1 / -1; }
 @media (min-width: 640px) { .seat-row { grid-template-columns: 1.2fr 2fr 1fr 1fr 1fr; } .seat-row .seat-name { grid-column: auto; } }
+/* Receipts, request and closed-date panels */
+.receipt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.receipt-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .8rem 1.5rem; margin: 1rem 0 1.5rem; }
+.receipt-meta dt { font-size: .8rem; color: var(--muted); }
+.receipt-meta dd { margin: 0; }
+.request-box { border: 1px solid var(--line, #eadfd2); border-radius: 12px; padding: 1rem 1.2rem; margin: 1rem 0; }
+.request-box h3 { margin-top: 0; }
+@media print {
+  .site-header, .site-footer, .no-print, .flash { display: none !important; }
+  body { background: #fff; }
+  .card { box-shadow: none; border: 0; }
+}
+.tabs-scroll { overflow-x: auto; scrollbar-width: none; }
+.tabs-scroll a { white-space: nowrap; padding-inline: .9em; }
+.radio-row { display: flex; gap: .5rem 1.5rem; flex-wrap: wrap; margin-bottom: .6rem; }

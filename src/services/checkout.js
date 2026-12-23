@@ -67,7 +67,12 @@ async function settleOrder(db, orderId) {
     return { state: 'duplicate_refunded', bookingId: p.booking_id };
   }
   const r = await bookings.confirmPayment(db, p.booking_id, { provider: p.provider, ref: orderId });
-  if (r.ok) return { state: 'confirmed', bookingId: p.booking_id };
+  if (r.ok) {
+    // Awaited (not fire-and-forget): serverless functions may be frozen once the response is sent.
+    await require('./notifications').bookingConfirmed(db, p.booking_id)
+      .catch((err) => console.error(`[booking ${p.booking_id}] confirmation messages failed:`, err));
+    return { state: 'confirmed', bookingId: p.booking_id };
+  }
   await autoRefund(db, p.id, r.conflict ? 'Venue taken after payment hold expired' : 'Booking was cancelled before payment completed');
   return { state: r.conflict ? 'conflict_refunded' : 'cancelled_refunded', bookingId: p.booking_id };
 }
@@ -146,12 +151,20 @@ async function cancelBooking(db, bookingId, { reason, refundAmount, notifyGuests
   }
   await db.prepare(`UPDATE bookings SET status = 'cancelled', cancelled_at = ts_now(), cancel_reason = ? WHERE id = ?`)
     .run(String(reason || '').slice(0, 500), b.id);
+  // The cancellation email answers any open host request for this booking.
+  await db.prepare(`UPDATE booking_requests SET status = 'resolved', resolution = ?, resolved_at = ts_now() WHERE booking_id = ? AND status = 'open'`)
+    .run(`Booking cancelled: ${String(reason || '').slice(0, 300)}`, b.id);
 
   if (b.status === 'confirmed') {
     const refundLine = refundAmount > 0 ? `A refund of ${money.format(refundAmount, b.currency)} has been initiated to your original payment method (usually 5–7 working days).` : 'No refund applies to this cancellation.';
     const guestLine = notifyGuests ? 'We have let your invited guests know by WhatsApp and email.' : 'Your guests have not been notified – please let them know.';
     const text = `Assalamu Alaikum ${b.host_name.split(' ')[0]},\n\nYour booking "${b.title}" at ${b.venue_name}, ${b.restaurant_name} on ${fmt.longDate(b.event_date)} has been cancelled.\n${reason ? `\nReason: ${reason}\n` : ''}\n${refundLine}\n${guestLine}\n\nIf you have questions, reply to this email.\n\n– IftarParty`;
     await notify.sendEmail({ to: b.host_email, subject: `Booking cancelled: ${b.title}`, text, html: `<pre style="font-family:Arial,sans-serif;white-space:pre-wrap">${escapeHtml(text)}</pre>` });
+    await require('./notifications').whatsapp(db, {
+      key: 'booking_cancelled', to: b.host_phone, name: b.host_name, kind: 'cancellation', bookingId: b.id,
+      params: [b.host_name.split(' ')[0], b.title, `${fmt.longDate(b.event_date)} at ${b.venue_name}, ${b.restaurant_name}`, `${reason ? `Reason: ${reason}. ` : ''}${refundLine}`, `${config.baseUrl}/my-parties`],
+      previewText: `Your booking ${b.title} on ${fmt.longDate(b.event_date)} has been cancelled. ${refundLine}`,
+    });
   }
   let guestsNotified = 0;
   if (b.status === 'confirmed' && notifyGuests && b.event_date >= bookings.todayISO()) {

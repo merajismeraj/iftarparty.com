@@ -1,0 +1,27 @@
+<%- include('../partials/head') %>
+<section class="wrap section">
+  <p class="eyebrow dark"><%= restaurant.name %></p>
+  <h1>Payouts</h1>
+  <%- include('_tabs') %>
+  <p class="muted">Your share of each booking (the total minus the IftarParty service fee) is transferred after the event to the account in your <a href="/restaurant/profile#payout">profile</a>.</p>
+  <div class="stats">
+    <div class="stat"><span class="stat-n"><%= money.format(totals.owed) %></span><span class="muted">Due to you · <%= totals.owed_bookings %> completed booking<%= totals.owed_bookings === 1 ? '' : 's' %></span></div>
+    <div class="stat"><span class="stat-n"><%= money.format(totals.upcoming) %></span><span class="muted">From upcoming bookings</span></div>
+    <div class="stat stat-ok"><span class="stat-n"><%= money.format(totals.paid) %></span><span class="muted">Paid out so far</span></div>
+  </div>
+  <% if (owed.length) { %>
+    <h2 class="h3">Due next</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Event</th><th>Booking</th><th>Venue</th><th>Amount</th></tr></thead>
+      <tbody><% owed.forEach(o => { %><tr><td><%= fmt.shortDate(o.event_date) %></td><td>#<%= o.id %> <%= o.title %> · <%= o.guest_count %> guests</td><td><%= o.venue_name %></td><td><%= money.format(o.amount) %></td></tr><% }) %></tbody>
+    </table></div>
+  <% } %>
+  <h2 class="h3">Payout history</h2>
+  <% if (!history.length) { %><p class="muted">No payouts yet.</p><% } else { %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Paid on</th><th>Reference (UTR)</th><th>Bookings</th><th>Amount</th></tr></thead>
+      <tbody><% history.forEach(h => { %><tr><td class="nowrap"><%= h.paid_at ? fmt.shortDate(h.paid_at.slice(0, 10)) : '—' %></td><td><%= h.payout_ref %></td><td class="small"><%= h.detail %></td><td><%= money.format(h.amount) %></td></tr><% }) %></tbody>
+    </table></div>
+  <% } %>
+</section>
+<%- include('../partials/foot') %>

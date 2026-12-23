@@ -79,6 +79,11 @@ const config = {
     phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || '',
     templateName: env.WHATSAPP_TEMPLATE_NAME || 'iftar_invite',
     cancelTemplateName: env.WHATSAPP_CANCEL_TEMPLATE_NAME || 'iftar_cancelled',
+    // Optional templates, off until set (each needs an approved template / live AiSensy campaign):
+    // booking confirmation to the host, new-booking alert to the restaurant, day-before reminder to guests.
+    confirmTemplate: env.WHATSAPP_CONFIRM_TEMPLATE || '',
+    restaurantTemplate: env.WHATSAPP_RESTAURANT_TEMPLATE || '',
+    reminderTemplate: env.WHATSAPP_REMINDER_TEMPLATE || '',
     templateLang: env.WHATSAPP_TEMPLATE_LANG || 'en',
     apiVersion: env.WHATSAPP_API_VERSION || 'v23.0',
     // Delivery webhooks: app secret signs payloads; the verify token answers Meta's subscription check.
@@ -90,9 +95,26 @@ const config = {
       apiKey: env.AISENSY_API_KEY || '',
       inviteCampaign: env.AISENSY_INVITE_CAMPAIGN || 'iftar_invite',
       cancelCampaign: env.AISENSY_CANCEL_CAMPAIGN || 'iftar_cancelled',
+      // For the optional templates the campaign defaults to the template's name.
+      confirmCampaign: env.AISENSY_CONFIRM_CAMPAIGN || '',
+      restaurantCampaign: env.AISENSY_RESTAURANT_CAMPAIGN || '',
+      reminderCampaign: env.AISENSY_REMINDER_CAMPAIGN || '',
       endpoint: 'https://backend.aisensy.com/campaign/t1/api/v2',
     },
+    // The other optional messages (see services/whatsapp-messages.js): each is off until its template name
+    // (Meta) or campaign name (AiSensy) is set, e.g. WHATSAPP_PAYOUT_TEMPLATE / AISENSY_PAYOUT_CAMPAIGN.
+    more: Object.fromEntries(['HOST_REMINDER', 'RESTAURANT_REMINDER', 'BOOKING_CANCELLED', 'LISTING_STATUS', 'PAYOUT',
+      'REQUEST_RECEIVED', 'REQUEST_UPDATE', 'TEAM_REQUEST', 'TEAM_ERROR', 'PARTNER_WELCOME', 'REVIEW_HOST', 'REVIEW_OWNER', 'WAITLIST_OPEN']
+      .map((k) => [k, { template: env[`WHATSAPP_${k}_TEMPLATE`] || '', campaign: env[`AISENSY_${k}_CAMPAIGN`] || '' }])),
   },
+  // Team WhatsApp numbers for host requests and error alerts (comma-separated, with or without +91).
+  alertWhatsApp: String(env.ALERT_WHATSAPP || '').split(',').map((s) => s.trim()).filter(Boolean),
+  // Where server error alerts and host requests go (falls back to ADMIN_EMAIL, then the contact email).
+  alertEmail: env.ALERT_EMAIL || env.ADMIN_EMAIL || env.CONTACT_EMAIL || 'support@iftarparty.com',
+  // Vercel Cron sends "Authorization: Bearer $CRON_SECRET" to /cron/daily.
+  cronSecret: env.CRON_SECRET || '',
+  // Hosts confirm their email before paying. On by default once email can actually be delivered (SMTP set).
+  requireEmailVerification: env.REQUIRE_EMAIL_VERIFICATION ? env.REQUIRE_EMAIL_VERIFICATION === 'true' : Boolean(env.SMTP_HOST),
   isProduction: env.NODE_ENV === 'production',
 };
 

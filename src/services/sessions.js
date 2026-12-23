@@ -40,7 +40,8 @@ function dinnerStartMin(venue) {
  * includedMinutes is the platform's included time, used for Iftar only.
  */
 function windows(venue, city, date, includedMinutes) {
-  const maghrib = sunset.maghrib(date, city);
+  // The venue row may carry its restaurant's latitude/longitude for exact times outside the known cities.
+  const maghrib = sunset.maghrib(date, city, venue);
   const iftarStart = Math.floor((maghrib - IFTAR_LEAD) / 5) * 5;
   const dStart = dinnerStartMin(venue);
   const dMinutes = Number(venue.dinner_minutes) > 0 ? Number(venue.dinner_minutes) : 120;
@@ -87,26 +88,31 @@ function nowIST(now = Date.now()) {
  */
 async function availability(db, venue, date, { includedMinutes, meals, units = [], guests = 0 }) {
   const booked = await activeBookings(db, venue.id, date);
+  const closed = await db.prepare(
+    'SELECT 1 FROM closed_dates WHERE restaurant_id = ? AND date = ? AND (venue_id IS NULL OR venue_id = ?) LIMIT 1'
+  ).get(venue.restaurant_id, date, venue.id);
   const now = nowIST();
   return windows(venue, venue.city, date, includedMinutes).map((w) => {
     const offered = meals.has(w.meal);
     const started = date < now.date || (date === now.date && w.startMin <= now.min);
     if (units.length) {
       const seating = require('./seating'); // lazy: seating depends on this module
-      const left = Object.fromEntries(units.map((u) => [u.id, offered && !started ? seating.remaining(u, booked, w.startMin, w.minutes) : 0]));
+      const left = Object.fromEntries(units.map((u) => [u.id, offered && !started && !closed ? seating.remaining(u, booked, w.startMin, w.minutes) : 0]));
       const fits = units.some((u) => { const n = seating.needed(u, guests); return n != null && left[u.id] >= n; });
       let reason = null;
       if (!offered) reason = 'Not offered here';
       else if (started) reason = 'Already started';
+      else if (closed) reason = 'Closed for bookings';
       else if (!fits) reason = Object.values(left).some((n) => n > 0) && guests ? `Not enough seating left for ${guests}` : 'Fully booked';
-      return { ...w, offered, available: offered && !started && fits, reason, units: left };
+      return { ...w, offered, available: offered && !started && !closed && fits, reason, units: left };
     }
-    const b = offered && !started ? clash(booked, w.startMin, w.minutes) : null;
+    const b = offered && !started && !closed ? clash(booked, w.startMin, w.minutes) : null;
     let reason = null;
     if (!offered) reason = 'Not offered here';
     else if (started) reason = 'Already started';
+    else if (closed) reason = 'Closed for bookings';
     else if (b) reason = b.status === 'confirmed' ? `Reserved · ${b.title}` : 'On hold – payment in progress';
-    return { ...w, offered, available: offered && !started && !b, reason };
+    return { ...w, offered, available: offered && !started && !closed && !b, reason };
   });
 }
 

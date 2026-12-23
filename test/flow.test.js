@@ -143,7 +143,7 @@ describe('end-to-end: list → search → reserve → pay → invite → RSVP', 
     assert.equal(guests[0].email_status, 'logged');
     assert.equal(guests[0].whatsapp_status, 'logged');
     assert.equal(guests[1].email_status, 'not_sent');
-    const log = await db.prepare('SELECT channel, COUNT(*) n FROM message_log GROUP BY channel ORDER BY channel').all();
+    const log = await db.prepare("SELECT channel, COUNT(*) n FROM message_log WHERE kind = 'invite' GROUP BY channel ORDER BY channel").all();
     assert.deepEqual(log.map((r) => [r.channel, r.n]), [['email', 1], ['whatsapp', 2]]);
   });
 

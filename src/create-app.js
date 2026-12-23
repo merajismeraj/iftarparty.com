@@ -14,6 +14,9 @@ const storage = require('./services/storage');
 const { loadUser, requireProfile } = require('./middleware/auth');
 const { flash, csrf } = require('./middleware/session-helpers');
 
+// Account, dashboard and one-time-link pages: kept out of search engines.
+const PRIVATE_PATH = /^\/(admin|restaurant|bookings|my-parties|rsvp|welcome|reset|verify|forgot|login|signup|auth|cron|api|webhooks)(\/|$)/;
+
 function createApp(db) {
   const app = express();
   app.set('view engine', 'ejs');
@@ -39,6 +42,7 @@ function createApp(db) {
 
   // Payment webhooks need the raw body to verify signatures, so mount before body parsers.
   app.use('/webhooks', require('./routes/webhooks')(db));
+  app.use('/cron', require('./routes/cron')(db));
 
   // Liveness for the platform's health check: the process is up and the database answers.
   app.get('/healthz', async (req, res) => {
@@ -76,8 +80,14 @@ function createApp(db) {
     Object.assign(res.locals, {
       money, fmt, packages, path: req.path, query: req.query,
       currency: config.currency, feePercent: await settings.feePercent(db), includedMinutes: await settings.includedMinutes(db), holdMinutes: config.holdMinutes, defaultCountryCode: config.defaultCountryCode,
-      paymentsLive: payments.isLive(), googleEnabled: google.enabled(), photoUrl: storage.photoUrl, assetVersion, ambience: require('./services/ambience'), sessions: require('./services/sessions'), seating: require('./services/seating'), title: null, user: null, restaurant: null, csrfToken: '',
+      baseUrl: config.baseUrl, description: null, ogImage: null, jsonLd: null, noindex: PRIVATE_PATH.test(req.path),
+      paymentsLive: payments.isLive(), requireEmailVerification: config.requireEmailVerification, googleEnabled: google.enabled(), photoUrl: storage.photoUrl, assetVersion, ambience: require('./services/ambience'), sessions: require('./services/sessions'), seating: require('./services/seating'), title: null, user: null, restaurant: null, csrfToken: '',
     });
+    next();
+  });
+
+  app.use((req, res, next) => {
+    if (res.locals.noindex) res.set('X-Robots-Tag', 'noindex, nofollow');
     next();
   });
 
@@ -101,12 +111,17 @@ function createApp(db) {
   app.use(require('./routes/rsvp')(db));
 
   app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'We couldn’t find that page.' }));
-  app.use((err, req, res, next) => {
+  app.use(async (err, req, res, next) => {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).render('error', { title: 'File too large', message: 'Images must be under 5 MB and guest lists under 1 MB.' });
     }
     if (err.status === 404 || err.statusCode === 404) return res.status(404).end();
+    // Bad requests (malformed bodies, oversized forms) are the client's problem: no alert.
+    const status = err.status || err.statusCode;
+    if (status >= 400 && status < 500) return res.status(status).render('error', { title: 'Bad request', message: 'That request couldn’t be read. Please go back and try again.' });
     console.error(err.sql ? `${err.message}\n  in SQL: ${err.sql.replace(/\s+/g, " ").slice(0, 600)}` : err);
+    // Awaited: on serverless the function may be frozen as soon as the response is sent.
+    await require('./services/alerts').report(db, err, req);
     if (res.headersSent) return next(err);
     res.status(500).render('error', { title: 'Something went wrong', message: 'Please try again in a moment.' });
   });

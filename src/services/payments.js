@@ -138,7 +138,23 @@ function verifyWebhook(rawBody, timestamp, signature, { maxAgeMs = 10 * 60_000 }
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * Are the configured keys accepted? Looks up an order id that can't exist: Cashfree answers 404 when the
+ * keys are valid for this environment and 401/403 when they aren't. Nothing is created.
+ */
+async function checkCredentials() {
+  if (!isLive()) return { ok: false, detail: 'No keys set' };
+  try {
+    await cf('GET', `/orders/IP-SYSTEM-CHECK-${crypto.randomBytes(4).toString('hex')}`);
+    return { ok: true, detail: 'Keys accepted' };
+  } catch (err) {
+    if (err.status === 404) return { ok: true, detail: `Keys accepted by Cashfree ${config.cashfree.env}` };
+    if (err.status === 401 || err.status === 403) return { ok: false, detail: `Cashfree ${config.cashfree.env} rejected the keys: ${err.message}` };
+    return { ok: null, detail: `Couldn’t confirm: ${err.message}` };
+  }
+}
+
 module.exports = {
-  PaymentError, isLive, provider, sdkMode, newOrderId, bookingIdFromOrder,
+  checkCredentials, PaymentError, isLive, provider, sdkMode, newOrderId, bookingIdFromOrder,
   createOrder, getOrder, createRefund, getRefund, verifyWebhook, cashfreePhone,
 };

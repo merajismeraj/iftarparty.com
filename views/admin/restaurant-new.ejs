@@ -23,7 +23,7 @@
     <h2 class="h3">Owner</h2>
     <p class="small muted">The owner signs in with Google using this email to manage bookings and payouts. No password is created.</p>
     <label class="field"><span>Owner name</span><input name="owner_name" required maxlength="120" value="<%= form.owner_name || '' %>"></label>
-    <label class="field"><span>Owner email (Google sign-in)</span><input type="email" name="owner_email" required value="<%= form.owner_email || '' %>"></label>
+    <label class="field"><span>Owner email (sign-in)</span><input type="email" name="owner_email" required value="<%= form.owner_email || '' %>"></label>
     <label class="field"><span>Owner mobile</span><input type="tel" name="owner_phone" required inputmode="tel" placeholder="+91 98765 43210" value="<%= form.owner_phone || '' %>"></label>
     <div class="field">
       <span>Status</span>
@@ -33,6 +33,7 @@
       </div>
       <small class="muted">Either way it appears in search only once it has a venue and a menu.</small>
     </div>
+    <label class="check"><input type="checkbox" name="send_invite" <%= form.send_invite === 'off' ? '' : 'checked' %>> Email the owner a link to set their password (they can also sign in with Google)</label>
     <button class="btn btn-block">Add restaurant</button>
     <p class="small muted">Next you’ll open <strong>Manage listing</strong> to add venues, menus and photos.</p>
   </div>

@@ -50,9 +50,19 @@ async function notifyOpen(db, restaurantId) {
   const r = await db.prepare('SELECT id, name, area, city FROM restaurants WHERE id = ?').get(restaurantId);
   const venue = await db.prepare('SELECT id FROM venues WHERE restaurant_id = ? AND active = 1 ORDER BY id LIMIT 1').get(restaurantId);
   const link = `${config.baseUrl}${venue ? `/venues/${venue.id}` : `/search?location=${encodeURIComponent(r.name)}`}`;
-  const rows = await db.prepare('SELECT * FROM waitlist WHERE restaurant_id = ? AND notified_at IS NULL AND email IS NOT NULL').all(restaurantId);
+  const waOn = require('./whatsapp-messages').enabled('waitlist_open') && require('./notify').whatsappEnabled();
+  const rows = await db.prepare(`SELECT * FROM waitlist WHERE restaurant_id = ? AND notified_at IS NULL AND (email IS NOT NULL${waOn ? ' OR phone IS NOT NULL' : ''})`).all(restaurantId);
   let sent = 0;
   for (const w of rows) {
+    const wa = w.phone ? await require('./notifications').whatsapp(db, {
+      key: 'waitlist_open', to: w.phone, name: w.name, kind: 'waitlist',
+      params: [w.name ? w.name.split(' ')[0] : 'there', r.name, link],
+      previewText: `${r.name} is now open for Iftar party bookings on IftarParty: ${link}`,
+    }) : null;
+    if (!w.email) {
+      if (wa && wa.status === 'sent') { await db.prepare('UPDATE waitlist SET notified_at = ts_now() WHERE id = ?').run(w.id); sent++; }
+      continue;
+    }
     const hello = w.name ? `Assalamu alaikum ${w.name.split(' ')[0]},` : 'Assalamu alaikum,';
     const text = `${hello}\n\n${r.name}${r.area ? ` (${r.area})` : ''} is now open for Iftar party bookings on IftarParty.\n\nSee venues, menus and prices: ${link}\n\nYou're getting this because you joined the waitlist.`;
     const html = `<p>${hello}</p><p><strong>${escapeHtml(r.name)}</strong>${r.area ? ` (${escapeHtml(r.area)})` : ''} is now open for Iftar party bookings on IftarParty.</p><p><a href="${link}">See venues, menus and prices</a></p><p style="color:#6b6b6b;font-size:13px">You're getting this because you joined the waitlist.</p>`;
@@ -62,7 +72,7 @@ async function notifyOpen(db, restaurantId) {
       sent++;
     }
   }
-  const phoneOnly = (await db.prepare('SELECT COUNT(*) n FROM waitlist WHERE restaurant_id = ? AND email IS NULL').get(restaurantId)).n;
+  const phoneOnly = waOn ? 0 : (await db.prepare('SELECT COUNT(*) n FROM waitlist WHERE restaurant_id = ? AND email IS NULL').get(restaurantId)).n;
   return { sent, failed: rows.length - sent, phoneOnly: Number(phoneOnly) };
 }
 

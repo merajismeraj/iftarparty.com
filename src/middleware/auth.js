@@ -5,7 +5,7 @@ function loadUser(db) {
   return async (req, res, next) => {
     const id = req.session?.userId;
     if (id) {
-      req.user = await db.prepare(`SELECT id, name, email, phone, role FROM users WHERE id = ? AND status = 'active'`).get(id) || null;
+      req.user = await db.prepare(`SELECT id, name, email, phone, role, email_verified_at FROM users WHERE id = ? AND status = 'active'`).get(id) || null;
       if (!req.user) req.session.userId = null; // deleted or suspended: sign out everywhere
       else if (req.user.role === 'restaurant') {
         req.restaurant = await db.prepare('SELECT * FROM restaurants WHERE owner_id = ?').get(req.user.id) || null;

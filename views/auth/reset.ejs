@@ -1,0 +1,21 @@
+<%- include('../partials/head') %>
+<section class="wrap narrow page-pad">
+  <div class="card form-card">
+    <% if (!account) { %>
+      <h1 class="h2">Link expired</h1>
+      <p>This link has expired or was already used. Password links work once and expire after an hour (set-up links after 7 days).</p>
+      <p><a class="btn" href="/forgot">Send a new link</a></p>
+    <% } else { %>
+      <h1 class="h2"><%= account.purpose === 'invite' ? 'Set your password' : 'Choose a new password' %></h1>
+      <p class="muted">For <strong><%= account.email %></strong></p>
+      <% if (error) { %><div class="flash flash-error" role="alert"><%= error %></div><% } %>
+      <form method="post" action="/reset/<%= token %>">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label class="field"><span>New password (at least 8 characters)</span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+        <label class="field"><span>Repeat it</span><input type="password" name="confirm" required minlength="8" autocomplete="new-password"></label>
+        <button class="btn btn-block">Save and sign in</button>
+      </form>
+    <% } %>
+  </div>
+</section>
+<%- include('../partials/foot') %>
