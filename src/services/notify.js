@@ -34,7 +34,7 @@ async function sendEmail({ to, subject, html, text }) {
     return { status: 'logged', detail: 'SMTP not configured – logged only' };
   }
   try {
-    const info = await t.sendMail({ from: config.smtp.from, to, subject, html, text });
+    const info = await t.sendMail({ from: config.smtp.from, replyTo: config.smtp.replyTo, to, subject, html, text });
     return { status: 'sent', detail: info.messageId || '' };
   } catch (err) {
     console.error(`[email] sending "${subject}" failed via ${config.smtp.host}:${config.smtp.port}:`, err.message);

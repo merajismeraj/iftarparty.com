@@ -4,6 +4,7 @@ const { transaction } = require('../db');
 const pricing = require('./pricing');
 const settings = require('./settings');
 const sessions = require('./sessions');
+const seating = require('./seating');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -61,7 +62,7 @@ function partyTitle(hostName) {
  * Validate a reservation request and place a time-limited hold on the venue.
  * Runs in a single synchronous transaction, so two hosts cannot hold the same night.
  */
-async function createHold(db, { venueId, menuId, hostId, eventDate, guestCount, session, extraMinutes, durationMinutes, addonIds = [], dishIds = [] }) {
+async function createHold(db, { venueId, menuId, hostId, eventDate, guestCount, session, extraMinutes, durationMinutes, unitId, addonIds = [], dishIds = [] }) {
   const guests = Number.parseInt(guestCount, 10);
   if (!isValidDate(eventDate)) throw new BookingError('Please choose a valid date.');
   if (eventDate < todayISO()) throw new BookingError('Please choose a date in the future.');
@@ -113,25 +114,49 @@ async function createHold(db, { venueId, menuId, hostId, eventDate, guestCount, 
     } catch (err) {
       throw new BookingError(/valid duration/.test(err.message) ? 'Please choose valid extra time (30-minute steps, up to 3 hours).' : err.message);
     }
-    const busy = sessions.clash(await sessions.activeBookings(db, venue.id, eventDate), win.startMin, time.minutes);
-    if (busy) {
-      throw new BookingError(busy.session === sessionKey || busy.session === 'iftar_dinner' || sessionKey === 'iftar_dinner'
-        ? `Sorry, ${kind.label} is already reserved at this venue that evening. Please pick another date or session.`
-        : 'Sorry, that overlaps another party at this venue that evening. Try less extra time, another session or another date.');
+    const booked = await sessions.activeBookings(db, venue.id, eventDate);
+    const venueUnits = await seating.units(db, venue.id);
+    let unit = null;
+    let unitQty = null;
+    let hireFee = venue.hire_fee;
+    if (venueUnits.length) {
+      // Shared venue: the party takes halls or tables of one type; others can book the rest.
+      unit = venueUnits.find((u) => u.id === Number(unitId));
+      if (!unit) throw new BookingError(`Please choose your seating: ${venueUnits.map((u) => u.label).join(', ')}.`);
+      unitQty = seating.needed(unit, guests);
+      if (unitQty == null) {
+        throw new BookingError(unit.kind === 'hall'
+          ? `${unit.label} seats up to ${unit.seats} guests. Please choose larger seating or fewer guests.`
+          : `${unit.label} can’t seat ${guests} guests – the venue has ${unit.quantity} of them for ${unit.quantity * unit.seats} guests.`);
+      }
+      const left = seating.remaining(unit, booked, win.startMin, time.minutes);
+      if (left < unitQty) {
+        throw new BookingError(left
+          ? `Only ${left} × ${unit.label} left for ${kind.label} that evening – ${guests} guests need ${unitQty}. Try other seating, fewer guests or another date.`
+          : `${unit.label} is fully booked for ${kind.label} that evening. Please choose other seating, another session or another date.`);
+      }
+      hireFee = unit.fee * unitQty;
+    } else {
+      const busy = sessions.clash(booked, win.startMin, time.minutes);
+      if (busy) {
+        throw new BookingError(busy.session === sessionKey || busy.session === 'iftar_dinner' || sessionKey === 'iftar_dinner'
+          ? `Sorry, ${kind.label} is already reserved at this venue that evening. Please pick another date or session.`
+          : 'Sorry, that overlaps another party at this venue that evening. Try less extra time, another session or another date.');
+      }
     }
     const host = await db.prepare('SELECT name FROM users WHERE id = ?').get(hostId);
     const q = pricing.quote({
-      pricePerPerson: menu.price_per_person, guestCount: guests, hireFee: venue.hire_fee, addons, extraTimeTotal: time.total,
+      pricePerPerson: menu.price_per_person, guestCount: guests, hireFee, addons, extraTimeTotal: time.total,
       feePercent: await settings.feePercent(db),
     });
     const holdExpires = new Date(Date.now() + config.holdMinutes * 60_000).toISOString();
     const info = await db
       .prepare(
-        `INSERT INTO bookings (venue_id, menu_id, host_id, event_date, session, arrival_time, duration_minutes, guest_count, title,
+        `INSERT INTO bookings (venue_id, menu_id, host_id, event_date, session, unit_id, unit_qty, arrival_time, duration_minutes, guest_count, title,
            price_per_person, food_total, hire_fee, addons_total, extra_time_total, platform_fee, total_amount, currency, hold_expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(venue.id, menu.id, hostId, eventDate, sessionKey, win.start, time.minutes, guests, partyTitle(host.name),
+      .run(venue.id, menu.id, hostId, eventDate, sessionKey, unit ? unit.id : null, unitQty, win.start, time.minutes, guests, partyTitle(host.name),
         q.pricePerPerson, q.foodTotal, q.hireFee, q.addonsTotal, q.extraTimeTotal, q.platformFee, q.total, config.currency, holdExpires);
     const bookingId = Number(info.lastInsertRowid);
     const insAddon = db.prepare(
@@ -157,7 +182,14 @@ async function confirmPayment(db, bookingId, { provider, ref }) {
     if (b.status === 'confirmed') return { ok: true, conflict: false };
     if (b.status === 'cancelled') return { ok: false, conflict: false };
     const [start, end] = sessions.interval(b);
-    const other = sessions.clash(await sessions.activeBookings(db, b.venue_id, b.event_date), start, end - start, b.id);
+    const active = await sessions.activeBookings(db, b.venue_id, b.event_date);
+    let other;
+    if (b.unit_id) {
+      const unit = await db.prepare('SELECT * FROM venue_units WHERE id = ?').get(b.unit_id);
+      other = seating.remaining(unit, active, start, end - start, b.id) < (b.unit_qty || 1);
+    } else {
+      other = sessions.clash(active, start, end - start, b.id);
+    }
     if (other) {
       await db.prepare(`UPDATE bookings SET status = 'cancelled', payment_provider = ?, payment_ref = ? WHERE id = ?`)
         .run(provider, ref, b.id);
@@ -179,12 +211,14 @@ async function getDetailed(db, bookingId) {
       `SELECT b.*, v.name AS venue_name, v.restaurant_id, r.name AS restaurant_name, r.address, r.area, r.city,
               r.phone AS restaurant_phone, m.name AS menu_name, m.items AS menu_items, m.diet, m.kind AS menu_kind,
               u.name AS host_name, u.email AS host_email, u.phone AS host_phone,
+              vu.label AS unit_label, vu.kind AS unit_kind, vu.seats AS unit_seats,
               (SELECT filename FROM venue_images WHERE venue_id = v.id ORDER BY sort_order, id LIMIT 1) AS image
        FROM bookings b
        JOIN venues v ON v.id = b.venue_id
        JOIN restaurants r ON r.id = v.restaurant_id
        JOIN menus m ON m.id = b.menu_id
        JOIN users u ON u.id = b.host_id
+       LEFT JOIN venue_units vu ON vu.id = b.unit_id
        WHERE b.id = ?`
     )
     .get(bookingId);

@@ -27,7 +27,11 @@
 <section class="wrap section venue-body">
   <div class="pill-row">
     <span class="pill"><%= venue.min_pax %>–<%= venue.max_pax %> guests</span>
-    <span class="pill"><%= venue.hire_fee ? `Venue fee ${money.format(venue.hire_fee)}` : 'No venue fee' %></span>
+    <% if (units.length) { %>
+      <% units.forEach(u => { %><span class="pill"><%= u.kind === 'hall' ? `${u.label} · up to ${u.seats}` : `${u.label} · ${u.quantity} × ${u.seats} seats` %><%= u.fee ? ` · ${money.format(u.fee)}${u.kind === 'table' ? '/table' : ''}` : '' %></span><% }) %>
+    <% } else { %>
+      <span class="pill"><%= venue.hire_fee ? `Venue fee ${money.format(venue.hire_fee)}` : 'No venue fee' %></span>
+    <% } %>
     <% slots.filter(s => s.offered).forEach(s => { %><span class="pill"><%= s.label %> · <%= s.key === 'dinner' ? `from ${fmt.time12(s.start)}` : fmt.duration(s.minutes) %></span><% }) %>
     <% if (venue.extra_time_fee) { %><span class="pill">Extra time +<%= money.format(venue.extra_time_fee) %>/30 min</span><% } %>
   </div>
@@ -137,6 +141,24 @@
           </div>
           <p class="small muted maghrib-note" data-maghrib>Maghrib <%= form.date ? 'on this date' : 'today' %>: <%= fmt.time12(slots[0].maghrib) %>. Iftar starts <%= sessions.IFTAR_LEAD %> minutes before.<%= form.date ? '' : ' Pick a date for exact times.' %></p>
         </fieldset>
+        <% if (units.length) { const active = slots.find(s => s.key === form.session) || slots[0]; %>
+          <fieldset class="field">
+            <legend>Seating</legend>
+            <div class="unit-pick" data-units>
+              <% units.forEach((u, i) => {
+                   const left = Object.fromEntries(slots.map(s => [s.key, (s.units || {})[u.id] ?? 0]));
+                   const on = form.unit ? form.unit === u.id : i === 0; %>
+                <label class="radio-card unit-card" data-unit-card>
+                  <input type="radio" name="unit_id" value="<%= u.id %>" required data-kind="<%= u.kind %>" data-seats="<%= u.seats %>" data-qty="<%= u.quantity %>" data-fee="<%= u.fee %>" data-label="<%= u.label %>" data-left='<%= JSON.stringify(left) %>' <%= on ? 'checked' : '' %>>
+                  <span><strong><%= u.label %></strong>
+                    <span class="small muted"><%= u.kind === 'hall' ? `Private · up to ${u.seats} guests` : `Tables of ${u.seats}` %><%= u.fee ? ` · ${money.format(u.fee)}${u.kind === 'table' ? ' per table' : ''}` : '' %></span>
+                    <span class="small unit-left" data-unit-left><%= u.kind === 'hall' ? `${left[active.key]} of ${u.quantity} free` : `${left[active.key]} of ${u.quantity} tables free` %></span></span>
+                </label>
+              <% }) %>
+            </div>
+            <p class="small" data-unit-need hidden></p>
+          </fieldset>
+        <% } %>
         <% if (extras.length > 1) { %>
           <label class="field">
             <span>Extra time</span>
@@ -189,7 +211,7 @@
         <div class="quote" data-quote-box hidden>
           <div><span data-q-food-label>Food</span><span data-q-food></span></div>
           <div data-q-addons-row hidden><span>Extras</span><span data-q-addons></span></div>
-          <div><span>Venue fee</span><span data-q-hire></span></div>
+          <div><span data-q-hire-label>Venue fee</span><span data-q-hire></span></div>
           <div data-q-extra-row hidden><span>Extra time</span><span data-q-extra></span></div>
           <div><span>Service fee (<%= feePercent %>%)</span><span data-q-fee></span></div>
           <div class="total"><span>Total</span><span data-q-total></span></div>

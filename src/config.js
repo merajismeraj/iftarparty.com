@@ -47,7 +47,7 @@ const config = {
   // Shown on the Privacy Policy and Terms. Set these to the operator's real details.
   legal: {
     name: env.LEGAL_NAME || 'IftarParty',
-    email: env.CONTACT_EMAIL || 'support@iftarparty.com',
+    email: env.CONTACT_EMAIL || 'team@iftarparty.com',
     address: env.LEGAL_ADDRESS || '',
     grievanceOfficer: env.GRIEVANCE_OFFICER || '',
     jurisdiction: env.LEGAL_JURISDICTION || 'Hyderabad, Telangana',
@@ -73,7 +73,9 @@ const config = {
     secure: env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : Number(env.SMTP_PORT) === 465,
     user: String(env.SMTP_USER || '').trim(),
     pass: env.SMTP_PASS || '',
-    from: env.MAIL_FROM || 'IftarParty <invites@iftarparty.com>',
+    from: env.MAIL_FROM || 'IftarParty <team@iftarparty.com>',
+    // Replies to any email go to the team inbox (set MAIL_REPLY_TO to change).
+    replyTo: env.MAIL_REPLY_TO || env.CONTACT_EMAIL || 'team@iftarparty.com',
   },
   // Official WhatsApp Cloud API (Meta). Messages use pre-approved templates; see README.
   whatsapp: {
@@ -112,7 +114,7 @@ const config = {
   // Team WhatsApp numbers for host requests and error alerts (comma-separated, with or without +91).
   alertWhatsApp: String(env.ALERT_WHATSAPP || '').split(',').map((s) => s.trim()).filter(Boolean),
   // Where server error alerts and host requests go (falls back to ADMIN_EMAIL, then the contact email).
-  alertEmail: env.ALERT_EMAIL || env.ADMIN_EMAIL || env.CONTACT_EMAIL || 'support@iftarparty.com',
+  alertEmail: env.ALERT_EMAIL || env.CONTACT_EMAIL || 'team@iftarparty.com',
   // Vercel Cron sends "Authorization: Bearer $CRON_SECRET" to /cron/daily.
   cronSecret: env.CRON_SECRET || '',
   // Hosts confirm their email before paying. On by default once email can actually be delivered (SMTP set).

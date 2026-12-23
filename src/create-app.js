@@ -80,8 +80,8 @@ function createApp(db) {
     Object.assign(res.locals, {
       money, fmt, packages, path: req.path, query: req.query,
       currency: config.currency, feePercent: await settings.feePercent(db), includedMinutes: await settings.includedMinutes(db), holdMinutes: config.holdMinutes, defaultCountryCode: config.defaultCountryCode,
-      baseUrl: config.baseUrl, description: null, ogImage: null, jsonLd: null, noindex: PRIVATE_PATH.test(req.path),
-      paymentsLive: payments.isLive(), requireEmailVerification: config.requireEmailVerification, googleEnabled: google.enabled(), photoUrl: storage.photoUrl, assetVersion, ambience: require('./services/ambience'), sessions: require('./services/sessions'), title: null, user: null, restaurant: null, csrfToken: '',
+      baseUrl: config.baseUrl, legal: config.legal, description: null, ogImage: null, jsonLd: null, noindex: PRIVATE_PATH.test(req.path),
+      paymentsLive: payments.isLive(), requireEmailVerification: config.requireEmailVerification, googleEnabled: google.enabled(), photoUrl: storage.photoUrl, assetVersion, ambience: require('./services/ambience'), sessions: require('./services/sessions'), seating: require('./services/seating'), title: null, user: null, restaurant: null, csrfToken: '',
     });
     next();
   });

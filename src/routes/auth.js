@@ -1,5 +1,6 @@
 'use strict';
 const express = require('express');
+const config = require('../config');
 const bcrypt = require('bcryptjs');
 const { transaction } = require('../db');
 const { normalizeEmail, normalizePhone } = require('../services/guestlist');
@@ -110,7 +111,7 @@ module.exports = (db) => {
       return res.status(401).render('auth/login', { title: 'Sign in', form: { email }, error });
     }
     if (user.status !== 'active') {
-      return res.status(403).render('auth/login', { title: 'Sign in', form: { email }, error: 'This account has been suspended. Please contact support@iftarparty.com.' });
+      return res.status(403).render('auth/login', { title: 'Sign in', form: { email }, error: `This account has been suspended. Please contact ${config.legal.email}.` });
     }
     await ratelimit.clear(db, accountKey);
     const returnTo = req.session.returnTo;
@@ -150,7 +151,7 @@ module.exports = (db) => {
     const password = String(req.body.password || '');
     if (password.length < 8) return view('Password must be at least 8 characters.', 422);
     if (password !== String(req.body.confirm || '')) return view('The two passwords don’t match.', 422);
-    if (account.status !== 'active') return view('This account has been suspended. Please contact support@iftarparty.com.', 403);
+    if (account.status !== 'active') return view(`This account has been suspended. Please contact ${config.legal.email}.`, 403);
     if (!await accounts.consume(db, account.token_id)) return view(null, 410);
     // Following an emailed link proves the inbox, so the address counts as verified.
     await db.prepare('UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, ts_now()) WHERE id = ?')
@@ -247,7 +248,7 @@ module.exports = (db) => {
       // Google has verified the address, so it is safe to link it to the existing account.
       if (user) await db.prepare('UPDATE users SET google_sub = ?, email_verified_at = COALESCE(email_verified_at, ts_now()) WHERE id = ?').run(profile.sub, user.id);
     }
-    if (user && user.status !== 'active') return fail('This account has been suspended. Please contact support@iftarparty.com.');
+    if (user && user.status !== 'active') return fail(`This account has been suspended. Please contact ${config.legal.email}.`);
     let created = false;
     if (!user) {
       const name = profile.name.length >= 2 ? profile.name : email.split('@')[0];
