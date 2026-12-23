@@ -90,7 +90,7 @@ const WORDING = {
   "request_update": "Assalamu Alaikum {{1}},\n\nAn update on your {{2}} request for {{3}}:\n\n{{4}}\n\nYour booking: {{5}}\n\nThank you, the IftarParty team.",
   "team_request": "New host request: {{1}}.\n\nBooking: {{2}}\nHost: {{3}}\nMessage: {{4}}\n\nOpen it here: {{5}}\n\nPlease reply within a day.",
   "team_error": "IftarParty alert: a server error.\n\nError: {{1}}\nWhere: {{2}}\nWhen: {{3}}\n\nDetails are in your email.",
-  "partner_welcome": "Assalamu Alaikum {{1}},\n\n{{2}} has been added to IftarParty.\n\nWe've emailed {{3}} a link to set your password.\n\nSign in here: {{4}}\n\nWelcome aboard.",
+  "partner_welcome": "Assalamu Alaikum {{1}},\n\nA partner account for {{2}} has been created on IftarParty.\n\nWe've emailed {{3}} a link to set your password.\n\nSign in here: {{4}}\n\nIf you did not expect this, please reply to this message.",
   "review_host": "Assalamu Alaikum {{1}},\n\nAbout your review of {{2}}:\n\n{{3}}\n\nSee it here: {{4}}\n\nThank you for sharing your experience.",
   "review_owner": "Review update for {{1}}.\n\n{{2}}\n\nSee your reviews: {{3}}\n\nThank you, the IftarParty team.",
   "waitlist_open": "Assalamu Alaikum {{1}},\n\n{{2}} is now taking Iftar party bookings on IftarParty.\n\nSee venues, menus and prices: {{3}}\n\nYou're getting this because you joined the waitlist."

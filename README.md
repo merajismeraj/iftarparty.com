@@ -177,7 +177,7 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
 | `REQUEST_UPDATE` | `iftar_request_update` | Host | Admin answers the request | `{{1}}` first name · `{{2}}` change/cancellation · `{{3}}` party title · `{{4}}` reply · `{{5}}` link |
 | `TEAM_REQUEST` | `iftar_team_request` | Team | Host asks to change or cancel | `{{1}}` change/cancellation · `{{2}}` booking · `{{3}}` host · `{{4}}` message · `{{5}}` admin link |
 | `TEAM_ERROR` | `iftar_team_error` | Team | Server error (once an hour per error) | `{{1}}` error · `{{2}}` where · `{{3}}` time |
-| `PARTNER_WELCOME` | `iftar_partner_welcome` | Restaurant | Admin sends a login link | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` email the link went to · `{{4}}` login page |
+| `PARTNER_WELCOME` | `iftar_partner_account` | Restaurant | Admin sends a login link | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` email the link went to · `{{4}}` login page |
 | `REVIEW_HOST` | `iftar_review_update` | Host | Review published or sent back | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` update · `{{4}}` link |
 | `REVIEW_OWNER` | `iftar_review_owner` | Restaurant | New review, or reply sent back | `{{1}}` restaurant · `{{2}}` update · `{{3}}` reviews link |
 | `WAITLIST_OPEN` | `iftar_waitlist_open` | Waitlist | Restaurant starts taking bookings | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` venue link |
