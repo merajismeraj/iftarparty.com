@@ -1,5 +1,15 @@
 <%- include('_open') %>
 <h1>Users</h1>
+<form class="card form-card admin-add" method="post" action="/admin/admins">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <h2 class="h3">Add an admin</h2>
+  <div class="row-2">
+    <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="off" placeholder="name@example.com"></label>
+    <label class="field"><span>Name <span class="muted">(optional)</span></span><input name="name" maxlength="120"></label>
+  </div>
+  <p class="small muted">Admins can see and change everything. An existing host account is promoted; otherwise they sign in with “Continue with Google” using this email.</p>
+  <button class="btn btn-small" data-confirm="Give this person full admin access?">Add admin</button>
+</form>
 <form class="admin-filters" method="get">
   <input name="q" placeholder="Name, email or phone" value="<%= q.q || '' %>">
   <select name="role"><option value="">All roles</option><% ['host', 'restaurant', 'admin'].forEach(r => { %><option <%= q.role === r ? 'selected' : '' %>><%= r %></option><% }) %></select>
@@ -15,7 +25,12 @@
       <td><%- include('_status', { s: u.status }) %></td>
       <td><% if (u.role === 'host') { %><a href="/admin/bookings?q=<%= encodeURIComponent(u.email) %>"><%= u.bookings %></a><% } else { %>—<% } %></td>
       <td class="small"><%= u.created_at.slice(0, 10) %></td>
-      <td><% if (u.role !== 'admin') { %>
+      <td><% if (u.role === 'admin' && u.id !== user.id) { %>
+        <form method="post" action="/admin/users/<%= u.id %>/revoke-admin" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-small btn-ghost" data-confirm="Remove <%= u.name %>’s admin access? They become a host account.">Remove admin</button>
+        </form>
+      <% } %><% if (u.role !== 'admin') { %>
         <form method="post" action="/admin/users/<%= u.id %>/status" class="inline">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <input type="hidden" name="back" value="/admin/users?<%= new URLSearchParams(Object.entries(q).filter(([, v]) => typeof v === 'string')) %>">
