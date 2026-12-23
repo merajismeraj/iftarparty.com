@@ -66,10 +66,12 @@ const config = {
     clientSecret: env.GOOGLE_CLIENT_SECRET || '',
   },
   smtp: {
-    host: env.SMTP_HOST || '',
+    host: String(env.SMTP_HOST || '').trim(),
     port: Number(env.SMTP_PORT || 587),
-    secure: env.SMTP_SECURE === 'true',
-    user: env.SMTP_USER || '',
+    // Port 465 is TLS from the first byte ("SSL"); 587 and 25 upgrade with STARTTLS. Guessing wrong hangs
+    // the connection, so 465 means secure unless SMTP_SECURE says otherwise.
+    secure: env.SMTP_SECURE ? env.SMTP_SECURE === 'true' : Number(env.SMTP_PORT) === 465,
+    user: String(env.SMTP_USER || '').trim(),
     pass: env.SMTP_PASS || '',
     from: env.MAIL_FROM || 'IftarParty <team@iftarparty.com>',
     // Replies to any email go to the team inbox (set MAIL_REPLY_TO to change).

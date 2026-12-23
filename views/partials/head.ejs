@@ -46,12 +46,15 @@
         <a class="btn btn-small" href="/signup">Host an Iftar</a>
       <% } else if (user.role === 'admin') { %>
         <a href="/admin" class="<%= path.startsWith('/admin') ? 'active' : '' %>">Admin</a>
+        <a href="/account/password" class="<%= path === '/account/password' ? 'active' : '' %>">Password</a>
         <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Sign out</button></form>
       <% } else if (user.role === 'restaurant') { %>
         <a href="/restaurant" class="<%= path.startsWith('/restaurant') ? 'active' : '' %>">Dashboard</a>
+        <a href="/account/password" class="<%= path === '/account/password' ? 'active' : '' %>">Password</a>
         <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Sign out</button></form>
       <% } else { %>
         <a href="/my-parties" class="<%= path.startsWith('/my-parties') || path.startsWith('/bookings') ? 'active' : '' %>">My parties</a>
+        <a href="/account/password" class="<%= path === '/account/password' ? 'active' : '' %>">Password</a>
         <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Sign out</button></form>
       <% } %>
     </nav>

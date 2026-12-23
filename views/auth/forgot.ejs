@@ -3,7 +3,7 @@
   <div class="card form-card">
     <h1 class="h2">Reset your password</h1>
     <% if (sent) { %>
-      <div class="flash flash-success" role="status">If an account exists for <strong><%= email %></strong>, we’ve emailed a link to choose a new password. It expires in 1 hour – check your spam folder too.</div>
+      <div class="flash flash-success" role="status">If an account exists for <strong><%= email %></strong>, we’ve emailed a link to choose a new password. It expires in 1 hour – check your spam folder too. To prevent abuse we send at most 3 links an hour to one address, so if you’ve asked several times, use the latest email or wait an hour.</div>
       <p class="center small"><a href="/login">Back to sign in</a></p>
     <% } else { %>
       <% if (error) { %><div class="flash flash-error" role="alert"><%= error %></div><% } %>
