@@ -83,9 +83,10 @@ function nowIST(now = Date.now()) {
 
 /**
  * Per-session availability for a venue on a date. `meals` is the set of meal types the restaurant offers
- * (a session without a matching active menu is not offered).
+ * (a session without a matching active menu is not offered). With seating `units`, each session also
+ * reports units left per type ({ unitId: n }) and is available while some type can still seat `guests`.
  */
-async function availability(db, venue, date, { includedMinutes, meals }) {
+async function availability(db, venue, date, { includedMinutes, meals, units = [], guests = 0 }) {
   const booked = await activeBookings(db, venue.id, date);
   const closed = await db.prepare(
     'SELECT 1 FROM closed_dates WHERE restaurant_id = ? AND date = ? AND (venue_id IS NULL OR venue_id = ?) LIMIT 1'
@@ -94,6 +95,17 @@ async function availability(db, venue, date, { includedMinutes, meals }) {
   return windows(venue, venue.city, date, includedMinutes).map((w) => {
     const offered = meals.has(w.meal);
     const started = date < now.date || (date === now.date && w.startMin <= now.min);
+    if (units.length) {
+      const seating = require('./seating'); // lazy: seating depends on this module
+      const left = Object.fromEntries(units.map((u) => [u.id, offered && !started && !closed ? seating.remaining(u, booked, w.startMin, w.minutes) : 0]));
+      const fits = units.some((u) => { const n = seating.needed(u, guests); return n != null && left[u.id] >= n; });
+      let reason = null;
+      if (!offered) reason = 'Not offered here';
+      else if (started) reason = 'Already started';
+      else if (closed) reason = 'Closed for bookings';
+      else if (!fits) reason = Object.values(left).some((n) => n > 0) && guests ? `Not enough seating left for ${guests}` : 'Fully booked';
+      return { ...w, offered, available: offered && !started && !closed && fits, reason, units: left };
+    }
     const b = offered && !started && !closed ? clash(booked, w.startMin, w.minutes) : null;
     let reason = null;
     if (!offered) reason = 'Not offered here';

@@ -42,7 +42,7 @@ module.exports = (db) => {
     try {
       const id = await svc.createHold(db, {
         venueId: Number(req.params.id), menuId: Number(req.body.menu_id), hostId: req.user.id,
-        eventDate: req.body.date, guestCount: req.body.guests, session: req.body.session,
+        eventDate: req.body.date, guestCount: req.body.guests, session: req.body.session, unitId: req.body.unit_id,
         extraMinutes: req.body.extra_minutes, durationMinutes: req.body.duration_minutes,
         addonIds: req.body.addon_ids, dishIds: req.body.dish_ids,
       });
@@ -50,7 +50,7 @@ module.exports = (db) => {
     } catch (err) {
       if (!(err instanceof svc.BookingError)) throw err;
       req.flash('error', err.message);
-      const keep = { date: req.body.date, guests: req.body.guests, menu: req.body.menu_id, session: req.body.session, extra: req.body.extra_minutes };
+      const keep = { date: req.body.date, guests: req.body.guests, menu: req.body.menu_id, session: req.body.session, extra: req.body.extra_minutes, unit: req.body.unit_id };
       const qs = new URLSearchParams(Object.entries(keep).filter(([, v]) => typeof v === 'string' && v !== ''));
       [].concat(req.body.addon_ids || []).forEach((id) => qs.append('addon', id));
       [].concat(req.body.dish_ids || []).forEach((id) => qs.append('dish', id));

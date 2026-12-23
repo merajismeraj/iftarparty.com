@@ -9,6 +9,7 @@ const settings = require('../services/settings');
 const waitlist = require('../services/waitlist');
 const ambience = require('../services/ambience');
 const sessions = require('../services/sessions');
+const seating = require('../services/seating');
 const fmt = require('../services/format');
 const storage = require('../services/storage');
 const { isValidDate, todayISO, upcomingReservations, expireStaleHolds } = require('../services/bookings');
@@ -132,7 +133,9 @@ async function searchVenues(db, q, feePercent = 0) {
     const taken = (sessionsSql) => `EXISTS (SELECT 1 FROM bookings b WHERE b.venue_id = v.id AND b.event_date = ?
       AND (b.status = 'confirmed' OR (b.status = 'pending_payment' AND b.hold_expires_at > ?))${sessionsSql ? ` AND b.session IN (${sessionsSql})` : ''})`;
     const serves = (meal) => `EXISTS (SELECT 1 FROM menus mm WHERE mm.restaurant_id = r.id AND mm.active = 1 AND mm.meal = '${meal}')`;
-    where.push(`((${serves('iftar')} AND NOT ${taken(`'iftar', 'iftar_dinner'`)})
+    // Venues with seating inventory are shared, so a date alone doesn't rule them out.
+    where.push(`(EXISTS (SELECT 1 FROM venue_units vu WHERE vu.venue_id = v.id AND vu.active = 1)
+      OR (${serves('iftar')} AND NOT ${taken(`'iftar', 'iftar_dinner'`)})
       OR (${serves('dinner')} AND NOT ${taken(`'dinner', 'iftar_dinner'`)})
       OR (${serves('combo')} AND NOT ${taken('')}))`);
     where.push(`NOT EXISTS (SELECT 1 FROM closed_dates cd WHERE cd.restaurant_id = r.id AND cd.date = ? AND (cd.venue_id IS NULL OR cd.venue_id = v.id))`);
@@ -247,16 +250,18 @@ module.exports = (db) => {
     const included = await settings.includedMinutes(db);
     const meals = new Set(menus.map((m) => m.meal));
     // Session times need a date (Iftar follows sunset); before one is picked, show today's as a guide.
-    const slots = await sessions.availability(db, venue, date || sessions.nowIST().date, { includedMinutes: included, meals });
-    if (!date) slots.forEach((s) => { if (s.offered) { s.available = true; s.reason = null; } });
+    const units = await seating.units(db, venue.id);
+    const slots = await sessions.availability(db, venue, date || sessions.nowIST().date, { includedMinutes: included, meals, units, guests: guestsQ });
+    // Without a date, show every offered session (and full seating counts) as a guide.
+    if (!date) slots.forEach((s) => { if (s.offered) { s.available = true; s.reason = null; if (s.units) s.units = Object.fromEntries(units.map((u) => [u.id, u.quantity])); } });
     const wanted = slots.find((s) => s.key === req.query.session && s.offered);
     const session = (wanted || slots.find((s) => s.available) || slots.find((s) => s.offered) || slots[0]).key;
     const taken = date && !slots.some((s) => s.available) ? (slots.find((s) => s.offered && s.reason) || { reason: 'Not available' }) : null;
     res.render('venue', {
       title: `${venue.name} at ${venue.restaurant_name}`, venue, images, menus, addons, picked, pickedDishes, reservations, budget, minDishes,
       rating: await reviews.summary(db, venue.restaurant_id), reviewList: await reviews.published(db, venue.restaurant_id, 20),
-      form: { date, guests: req.query.guests || '', menu_id: req.query.menu || '', session, extra: Number(req.query.extra) || 0 },
-      slots, includedMinutes: included,
+      form: { date, guests: req.query.guests || '', menu_id: req.query.menu || '', session, extra: Number(req.query.extra) || 0, unit: Number(req.query.unit) || 0 },
+      slots, includedMinutes: included, units,
       extras: pricing.durationOptions({ includedMinutes: 0, feePerBlock: venue.extra_time_fee }),
       taken, today: todayISO(),
       ...venueSeo(venue, images, menus, await reviews.summary(db, venue.restaurant_id)),
@@ -297,12 +302,14 @@ module.exports = (db) => {
     const venue = await db.prepare('SELECT v.*, r.city, r.latitude, r.longitude FROM venues v JOIN restaurants r ON r.id = v.restaurant_id WHERE v.id = ?').get(req.params.id);
     if (!venue) return res.status(404).json({ error: 'not found' });
     const meals = new Set((await db.prepare('SELECT DISTINCT meal FROM menus WHERE restaurant_id = ? AND active = 1').all(venue.restaurant_id)).map((m) => m.meal));
-    const slots = await sessions.availability(db, venue, date, { includedMinutes: await settings.includedMinutes(db), meals });
+    const units = await seating.units(db, venue.id);
+    const guests = Number.parseInt(req.query.guests, 10) || 0;
+    const slots = await sessions.availability(db, venue, date, { includedMinutes: await settings.includedMinutes(db), meals, units, guests });
     const open = slots.filter((s) => s.available);
     res.json({
       date, maghrib: slots[0].maghrib, available: open.length > 0,
       label: open.length ? null : (slots.find((s) => s.offered && s.reason) || {}).reason || 'Not available',
-      sessions: slots.map((s) => ({ key: s.key, label: s.label, start: s.start, minutes: s.minutes, range: fmt.timeRange(s.start, s.minutes), offered: s.offered, available: s.available, reason: s.reason })),
+      sessions: slots.map((s) => ({ key: s.key, label: s.label, start: s.start, minutes: s.minutes, range: fmt.timeRange(s.start, s.minutes), offered: s.offered, available: s.available, reason: s.reason, ...(s.units ? { units: s.units } : {}) })),
     });
   });
 
