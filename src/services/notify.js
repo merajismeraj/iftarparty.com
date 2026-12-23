@@ -10,17 +10,24 @@ function mailer() {
     port: config.smtp.port,
     secure: config.smtp.secure,
     auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
+    // Fail in seconds, not minutes: a serverless request is cut off long before nodemailer's defaults.
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
   });
   return transporter;
 }
 
 /** Emails not sent because SMTP isn't configured (demo mode), newest last – lets tests and previews see them. */
 const outbox = [];
+let warnedNoSmtp = false;
 
 /** Send an email. Without SMTP configured the message is logged (demo mode). */
 async function sendEmail({ to, subject, html, text }) {
   const t = mailer();
   if (!t) {
+    if (config.isProduction && !warnedNoSmtp) {
+      warnedNoSmtp = true;
+      console.error('[email] SMTP_HOST is not set in production: emails (password resets, confirmations, alerts) are NOT sent, only logged.');
+    }
     outbox.push({ to, subject, text, html, at: new Date() });
     if (outbox.length > 200) outbox.shift();
     if (!process.env.QUIET_DEMO_EMAIL) console.log(`[email:demo] to=${to} subject="${subject}"\n${text}\n`);
@@ -30,6 +37,7 @@ async function sendEmail({ to, subject, html, text }) {
     const info = await t.sendMail({ from: config.smtp.from, to, subject, html, text });
     return { status: 'sent', detail: info.messageId || '' };
   } catch (err) {
+    console.error(`[email] sending "${subject}" failed via ${config.smtp.host}:${config.smtp.port}:`, err.message);
     return { status: 'failed', detail: err.message };
   }
 }
