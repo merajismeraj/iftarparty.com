@@ -3,7 +3,7 @@ process.env.QUIET_DEMO_EMAIL = '1';
 const { test, describe, after } = require('node:test');
 const assert = require('node:assert/strict');
 // helpers first: it sets the test environment (BASE_URL, in-memory database) before config loads.
-const { makeApp, csrf, seedMarketplace, signin, signinAdmin } = require('./helpers');
+const { makeApp, csrf, seedMarketplace, signin, signinAdmin, request } = require('./helpers');
 const config = require('../src/config');
 const notify = require('../src/services/notify');
 const payments = require('../src/services/payments');
@@ -216,4 +216,34 @@ test('every WhatsApp message has template wording with exactly its variables', (
     assert.ok(m.wording.length <= 1024, m.key);
     assert.doesNotMatch(wa.sampleMessage(m.key), /\{\{|\[undefined\]/, m.key);
   }
+});
+
+describe('change password', () => {
+  const { db, app } = makeApp();
+  test('a signed-in user changes their password with the current one', async () => {
+    await seedMarketplace(db);
+    const agent = await signin(app, 'host@fixture.test');
+    const page = await agent.get('/account/password').expect(200);
+    assert.match(page.text, /Change your password/);
+    let token = await csrf(agent, '/account/password');
+    const wrong = await agent.post('/account/password').type('form').send({ _csrf: token, current: 'nope', password: 'newpassword1', confirm: 'newpassword1' });
+    assert.equal(wrong.status, 422);
+    assert.match(wrong.text, /current password is incorrect/);
+    token = await csrf(agent, '/account/password');
+    await agent.post('/account/password').type('form').send({ _csrf: token, current: 'password123', password: 'newpassword1', confirm: 'newpassword1' }).expect(303);
+    await signin(app, 'host@fixture.test', 'newpassword1');
+  });
+
+  test('admins need at least 12 characters', async () => {
+    const admin = await signinAdmin(app, db);
+    const token = await csrf(admin, '/account/password');
+    const r = await admin.post('/account/password').type('form').send({ _csrf: token, current: 'admin-password-123', password: 'short-pw1', confirm: 'short-pw1' });
+    assert.equal(r.status, 422);
+    assert.match(r.text, /at least 12 characters/);
+  });
+
+  test('signed-out visitors are sent to sign in', async () => {
+    const r = await request(app).get('/account/password');
+    assert.equal(r.status, 302);
+  });
 });

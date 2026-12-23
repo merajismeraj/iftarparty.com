@@ -187,6 +187,35 @@ module.exports = (db) => {
     res.redirect(refererOr(req, homeFor(user)));
   });
 
+  /* ---------- Change password (any signed-in account) ---------- */
+
+  const PASSWORD_CHANGE = { limit: 10, windowSeconds: 15 * 60 };
+  const passwordView = async (req, res, error = null, code = 200) => {
+    const { password_hash: hash } = await db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    res.status(code).render('auth/password', { title: 'Change password', error, hasPassword: Boolean(hash), minLength: req.user.role === 'admin' ? 12 : 8 });
+  };
+
+  router.get('/account/password', requireAuth(), (req, res) => passwordView(req, res));
+
+  router.post('/account/password', requireAuth(), async (req, res) => {
+    const user = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    const min = user.role === 'admin' ? 12 : 8;
+    const next = String(req.body.password || '');
+    if (await ratelimit.hit(db, `password|${user.id}`, PASSWORD_CHANGE)) return passwordView(req, res, 'Too many attempts. Please wait 15 minutes and try again.', 429);
+    // Google-only accounts have no password yet and can set one; everyone else proves the current one.
+    if (user.password_hash && !await bcrypt.compare(String(req.body.current || ''), user.password_hash)) {
+      return passwordView(req, res, 'Your current password is incorrect.', 422);
+    }
+    if (next.length < min) return passwordView(req, res, `Your new password must be at least ${min} characters.`, 422);
+    if (next !== String(req.body.confirm || '')) return passwordView(req, res, 'The two new passwords don’t match.', 422);
+    await db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await bcrypt.hash(next, 12), user.id);
+    // Any password-reset links still out there stop working.
+    await db.prepare(`UPDATE auth_tokens SET used_at = ts_now() WHERE user_id = ? AND purpose IN ('reset', 'invite') AND used_at IS NULL`).run(user.id);
+    if (user.role === 'admin') await require('../services/audit').log(db, user.id, 'account.password_changed', 'user', user.id, user.email);
+    req.flash('success', 'Password changed.');
+    res.redirect(homeFor(user));
+  });
+
   /* ---------- Google sign-in ---------- */
 
   router.get('/auth/google', (req, res) => {
