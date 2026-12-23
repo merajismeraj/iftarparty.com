@@ -1,5 +1,6 @@
 'use strict';
 const express = require('express');
+const config = require('../config');
 const money = require('../services/money');
 const { requireAuth } = require('../middleware/auth');
 const { images: imageUpload } = require('../middleware/uploads');
@@ -231,7 +232,7 @@ module.exports = (db) => {
        ORDER BY b.event_date`
     ).all(rid, from, to, ...(venueId ? [venueId] : []));
     if (taken.length) {
-      return fail(`You have bookings on ${[...new Set(taken.map((t) => `${fmt.shortDate(t.event_date)} (${t.name})`))].slice(0, 5).join(', ')}. Those nights can’t be closed – contact support@iftarparty.com if you can’t host them.`);
+      return fail(`You have bookings on ${[...new Set(taken.map((t) => `${fmt.shortDate(t.event_date)} (${t.name})`))].slice(0, 5).join(', ')}. Those nights can’t be closed – contact ${config.legal.email} if you can’t host them.`);
     }
     let added = 0;
     for (const d of dates) {

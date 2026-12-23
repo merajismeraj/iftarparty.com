@@ -146,7 +146,7 @@
     <% } else { %>
       <% if (last) { %><p class="small"><span class="pill <%= last.status === 'declined' ? '' : 'pill-ok' %>"><%= last.status === 'declined' ? 'Declined' : 'Done' %></span> Your last <%= last.kind === 'cancel' ? 'cancellation' : 'change' %> request: <%= last.resolution || 'handled' %></p><% } %>
       <% if (past) { %>
-        <p class="muted small">This Iftar has passed. For anything else, email <a href="mailto:support@iftarparty.com">support@iftarparty.com</a>.</p>
+        <p class="muted small">This Iftar has passed. For anything else, email <a href="mailto:<%= legal.email %>"><%= legal.email %></a>.</p>
       <% } else { %>
         <p class="muted small">Changes (date, guests, menu) and cancellations are handled by our team with the restaurant. Refunds follow our <a href="/terms#cancellations">cancellation policy</a>.</p>
         <form method="post" action="/bookings/<%= b.id %>/request" class="stack">

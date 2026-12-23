@@ -68,7 +68,7 @@ test('privacy policy and terms are public and linked from every page', async () 
   const privacy = await request(app).get('/privacy').expect(200);
   assert.match(privacy.text, /<h1>Privacy Policy<\/h1>/);
   assert.match(privacy.text, /Cashfree Payments/);
-  assert.match(privacy.text, /support@iftarparty\.com/);
+  assert.match(privacy.text, /team@iftarparty\.com/);
   const terms = await request(app).get('/terms').expect(200);
   assert.match(terms.text, /<h1>Terms of Service<\/h1>/);
   assert.match(terms.text, /hold the venue for 30 minutes/);

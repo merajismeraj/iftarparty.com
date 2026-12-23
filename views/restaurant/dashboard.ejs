@@ -19,7 +19,7 @@
   <% if (restaurant.status === 'pending') { %>
     <div class="flash flash-info"><strong>Your listing is under review.</strong> Add your venues, menus and payout details now – hosts will see you as soon as our team approves your restaurant.</div>
   <% } else if (restaurant.status !== 'approved') { %>
-    <div class="flash flash-error"><strong>Your listing is <%= restaurant.status %>.</strong> Hosts can’t find or book your venues.<%= restaurant.status_note ? ` Reason: ${restaurant.status_note}` : '' %> Contact support@iftarparty.com.</div>
+    <div class="flash flash-error"><strong>Your listing is <%= restaurant.status %>.</strong> Hosts can’t find or book your venues.<%= restaurant.status_note ? ` Reason: ${restaurant.status_note}` : '' %> Contact <%= legal.email %>.</div>
   <% } %>
   <% if (locals.needsLocation) { %>
     <div class="flash flash-error">We don’t recognise the city “<%= restaurant.city %>”, so Iftar times for your venues may be wrong. <a href="/restaurant/profile#location">Add your map location</a> to fix them.</div>
