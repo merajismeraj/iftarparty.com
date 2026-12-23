@@ -1,5 +1,5 @@
 <nav class="tabs tabs-scroll" aria-label="Restaurant dashboard">
-  <% [['/restaurant', 'Overview'], ['/restaurant/bookings', 'Bookings'], ['/restaurant/payouts', 'Payouts'], ['/restaurant/closed-dates', 'Closed dates'], ['/restaurant/reviews', 'Reviews'], ['/restaurant/profile', 'Profile']].forEach(([href, label]) => { %>
+  <% [['/restaurant', 'Overview'], ['/restaurant/bookings', 'Bookings'], ['/restaurant/payouts', 'Payouts'], ['/restaurant/closed-dates', 'Closed dates'], ['/restaurant/reviews', 'Reviews'], ['/restaurant/profile', 'Profile']].filter(([href]) => href !== '/restaurant/payouts' || canFinance).forEach(([href, label]) => { %>
     <a href="<%= href %>" class="<%= path === href ? 'on' : '' %>"><%= label %></a>
   <% }) %>
 </nav>
