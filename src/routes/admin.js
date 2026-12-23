@@ -546,6 +546,47 @@ module.exports = (db) => {
     res.render('admin/users', { title: 'Users', rows, q, page, pages: pages(total), total });
   });
 
+  // Admin access: grant by email (an existing host is promoted; otherwise a Google sign-in-only admin
+  // account is created for that address), and revoke (never yourself, never the last admin).
+  router.post('/admins', async (req, res) => {
+    const email = normalizeEmail(req.body.email);
+    const name = String(req.body.name || '').trim().slice(0, 120);
+    if (!email) {
+      req.flash('error', 'Enter a valid email address for the new admin.');
+      return res.redirect('/admin/users?role=admin');
+    }
+    const existing = await db.prepare('SELECT * FROM users WHERE lower(email) = ?').get(email);
+    if (existing?.role === 'admin') {
+      req.flash('info', `${email} is already an admin.`);
+    } else if (existing?.role === 'restaurant') {
+      req.flash('error', `${email} is a restaurant owner's account. Use a different email for admin access.`);
+    } else if (existing) {
+      await db.prepare(`UPDATE users SET role = 'admin', status = 'active' WHERE id = ?`).run(existing.id);
+      await audit.log(db, req.user.id, 'admin.grant', 'user', existing.id, `${email} (was host)`);
+      req.flash('success', `${existing.name} (${email}) is now an admin. They sign in as usual.`);
+    } else {
+      const id = Number((await db.prepare(`INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '', 'admin')`)
+        .run(name || email.split('@')[0], email)).lastInsertRowid);
+      await audit.log(db, req.user.id, 'admin.grant', 'user', id, `${email} (new account)`);
+      req.flash('success', `${email} is now an admin. They sign in with “Continue with Google” using that address.`);
+    }
+    res.redirect('/admin/users?role=admin');
+  });
+
+  router.post('/users/:id/revoke-admin', async (req, res) => {
+    const u = await db.prepare(`SELECT * FROM users WHERE id = ? AND role = 'admin'`).get(req.params.id);
+    if (!u) return notFound(res, 'Admin');
+    const admins = (await db.prepare(`SELECT COUNT(*) n FROM users WHERE role = 'admin' AND status = 'active'`).get()).n;
+    if (u.id === req.user.id) req.flash('error', 'You can’t remove your own admin access.');
+    else if (admins <= 1) req.flash('error', 'Keep at least one admin.');
+    else {
+      await db.prepare(`UPDATE users SET role = 'host' WHERE id = ?`).run(u.id);
+      await audit.log(db, req.user.id, 'admin.revoke', 'user', u.id, u.email);
+      req.flash('success', `${u.email} is no longer an admin.`);
+    }
+    res.redirect('/admin/users?role=admin');
+  });
+
   router.post('/users/:id/status', async (req, res) => {
     const u = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
     if (!u) return notFound(res, 'User');
