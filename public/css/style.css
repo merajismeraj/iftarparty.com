@@ -897,3 +897,27 @@ th { background: #f0f7f7; }
 .tabs-scroll { overflow-x: auto; scrollbar-width: none; }
 .tabs-scroll a { white-space: nowrap; padding-inline: .9em; }
 .radio-row { display: flex; gap: .5rem 1.5rem; flex-wrap: wrap; margin-bottom: .6rem; }
+
+/* ---------- Homepage: restaurants on the platform ---------- */
+.home-h2 { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 1.6rem; letter-spacing: -.01em; margin: 0; }
+.rcard { flex: 0 0 auto; width: 240px; display: flex; flex-direction: column; background: #fff; color: var(--ink); text-decoration: none; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; scroll-snap-align: start; box-shadow: var(--lift); }
+.rcard-ph { position: relative; aspect-ratio: 4 / 3; background: var(--sand); display: grid; place-items: center; }
+.rcard-ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rcard-initial { font: 600 2.6rem/1 'Fraunces', Georgia, serif; color: var(--gold); }
+.rcard-pill { position: absolute; left: 10px; top: 10px; background: var(--sun); color: var(--ink); font-size: .72rem; font-weight: 700; padding: .25em .7em; border-radius: 999px; }
+.rcard-body { display: grid; gap: 2px; padding: 10px 12px 12px; }
+.rcard-name { font-size: 1rem; line-height: 1.25; }
+.rcard-meta { font-size: .82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcard-price { font-size: .85rem; color: var(--gold-2); }
+.rcard-more { justify-content: center; align-items: center; background: var(--sand); font-weight: 700; color: var(--gold-2); min-height: 120px; }
+
+/* A · Photo rail under the planner */
+.rail-sec { padding: 32px 0 40px; background: var(--bg); }
+.rail-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.rail-head p { margin: 4px 0 0; }
+.rail-head .btn { white-space: nowrap; flex: none; }
+.rail { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gutter); padding: 4px var(--gutter) 14px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.rail { padding-inline: max(var(--gutter), calc((100vw - 1180px) / 2)); }
+.rail { scroll-padding-inline: max(var(--gutter), calc((100vw - 1180px) / 2)); }
+
+}

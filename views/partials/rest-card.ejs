@@ -1,0 +1,12 @@
+<% const href = r.live ? `/venues/${r.venue_id}` : `/search#soon-${r.id}`; const place = [r.area, r.city].filter(Boolean)[0] || ''; %>
+<a class="rcard" href="<%= href %>">
+  <div class="rcard-ph">
+    <% if (r.image) { %><img src="<%= photoUrl(r.image) %>" alt="" loading="lazy"><% } else { %><span class="rcard-initial" aria-hidden="true"><%= r.name.slice(0, 1) %></span><% } %>
+    <% if (!r.live) { %><span class="rcard-pill">Coming soon</span><% } %>
+  </div>
+  <div class="rcard-body">
+    <strong class="rcard-name"><%= r.name %></strong>
+    <span class="rcard-meta"><%= [place, r.cuisine].filter(Boolean).join(' · ') %></span>
+    <% if (r.live) { %><span class="rcard-price">from <strong><%= money.format(r.from_price) %></strong>/guest<% if (r.rating) { %> · ★ <%= r.rating %><% } %></span><% } %>
+  </div>
+</a>
