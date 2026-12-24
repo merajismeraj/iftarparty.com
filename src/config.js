@@ -14,6 +14,21 @@ const sharedOk = (v) => (isolatedPreview ? '' : v);
 const vercelUrl = env.VERCEL_ENV === 'production' && env.VERCEL_PROJECT_PRODUCTION_URL
   ? env.VERCEL_PROJECT_PRODUCTION_URL : env.VERCEL_URL;
 
+// AiSensy API campaigns for the optional WhatsApp messages, as created in the IftarParty project.
+const AISENSY_CAMPAIGNS = {
+  CONFIRM: 'iftar_booking_confirmed', RESTAURANT: 'iftar_new_booking', REMINDER: 'iftar_reminder',
+  HOST_REMINDER: 'iftar_host_reminder', RESTAURANT_REMINDER: 'iftar_restaurant_reminder',
+  BOOKING_CANCELLED: 'iftar_booking_cancelled', LISTING_STATUS: 'iftar_listing_status', PAYOUT: 'iftar_payout_sent',
+  REQUEST_RECEIVED: 'iftar_request_received', REQUEST_UPDATE: 'iftar_request_update', TEAM_REQUEST: 'iftar_team_request',
+  TEAM_ERROR: 'iftar_team_error', PARTNER_WELCOME: 'iftar_partner_account', REVIEW_HOST: 'iftar_review_update',
+  REVIEW_OWNER: 'iftar_review_owner', WAITLIST_OPEN: 'iftar_waitlist_open',
+};
+function campaign(k) {
+  const v = String(env[`AISENSY_${k}_CAMPAIGN`] || '').trim();
+  if (/^(off|none|false|0)$/i.test(v)) return '';
+  return v || AISENSY_CAMPAIGNS[k];
+}
+
 const config = {
   root,
   port: Number(env.PORT || 3000),
@@ -99,17 +114,18 @@ const config = {
       apiKey: env.AISENSY_API_KEY || '',
       inviteCampaign: env.AISENSY_INVITE_CAMPAIGN || 'iftar_invite',
       cancelCampaign: env.AISENSY_CANCEL_CAMPAIGN || 'iftar_cancelled',
-      // For the optional templates the campaign defaults to the template's name.
-      confirmCampaign: env.AISENSY_CONFIRM_CAMPAIGN || '',
-      restaurantCampaign: env.AISENSY_RESTAURANT_CAMPAIGN || '',
-      reminderCampaign: env.AISENSY_REMINDER_CAMPAIGN || '',
+      // The API campaigns made in IftarParty's AiSensy project are the defaults; set AISENSY_<NAME>_CAMPAIGN
+      // to use another, or to "off" to stop that message.
+      confirmCampaign: campaign('CONFIRM'),
+      restaurantCampaign: campaign('RESTAURANT'),
+      reminderCampaign: campaign('REMINDER'),
       endpoint: 'https://backend.aisensy.com/campaign/t1/api/v2',
     },
-    // The other optional messages (see services/whatsapp-messages.js): each is off until its template name
-    // (Meta) or campaign name (AiSensy) is set, e.g. WHATSAPP_PAYOUT_TEMPLATE / AISENSY_PAYOUT_CAMPAIGN.
+    // The other optional messages (see services/whatsapp-messages.js). With AiSensy each uses its default
+    // campaign below; with Meta each is off until its template name is set, e.g. WHATSAPP_PAYOUT_TEMPLATE.
     more: Object.fromEntries(['HOST_REMINDER', 'RESTAURANT_REMINDER', 'BOOKING_CANCELLED', 'LISTING_STATUS', 'PAYOUT',
       'REQUEST_RECEIVED', 'REQUEST_UPDATE', 'TEAM_REQUEST', 'TEAM_ERROR', 'PARTNER_WELCOME', 'REVIEW_HOST', 'REVIEW_OWNER', 'WAITLIST_OPEN']
-      .map((k) => [k, { template: env[`WHATSAPP_${k}_TEMPLATE`] || '', campaign: env[`AISENSY_${k}_CAMPAIGN`] || '' }])),
+      .map((k) => [k, { template: env[`WHATSAPP_${k}_TEMPLATE`] || '', campaign: campaign(k) }])),
   },
   // Team WhatsApp numbers for host requests and error alerts (comma-separated, with or without +91).
   alertWhatsApp: String(env.ALERT_WHATSAPP || '').split(',').map((s) => s.trim()).filter(Boolean),
