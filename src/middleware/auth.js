@@ -1,4 +1,11 @@
 'use strict';
+const config = require('../config');
+
+/** Payouts, revenue, bank details, refunds, exports and backups: the super admin only. */
+function canFinance(user) {
+  if (!user || user.role !== 'admin') return false;
+  return !config.superAdminEmail || String(user.email || '').toLowerCase() === config.superAdminEmail;
+}
 
 /** Attach req.user (and req.restaurant for restaurant accounts) from the session. */
 function loadUser(db) {
@@ -23,6 +30,8 @@ function loadUser(db) {
     res.locals.user = req.user || null;
     res.locals.restaurant = req.restaurant || null;
     res.locals.managing = req.managing ? req.restaurant : null;
+    // Restaurant owners see their own money; admins only if they are the super admin.
+    res.locals.canFinance = req.user?.role === 'restaurant' ? true : canFinance(req.user);
     next();
   };
 }
@@ -64,4 +73,10 @@ function requireAuth(role) {
   };
 }
 
-module.exports = { loadUser, requireAuth, requireProfile };
+/** Gate a route on finance access (super admin). */
+function requireFinance(req, res, next) {
+  if (canFinance(req.user)) return next();
+  return res.status(403).render('error', { title: 'Not allowed', message: 'Payouts and financial data are limited to the super admin.' });
+}
+
+module.exports = { loadUser, requireAuth, requireProfile, canFinance, requireFinance };

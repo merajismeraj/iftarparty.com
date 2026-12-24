@@ -1,6 +1,6 @@
 <%- include('_open') %>
 <div class="section-head"><h1>Bookings</h1>
-  <a class="btn btn-small btn-ghost" href="/admin/bookings.csv?<%= new URLSearchParams(Object.entries(q).filter(([k, v]) => v && k !== 'page' && typeof v === 'string')) %>">Export CSV</a>
+  <% if (canFinance) { %><a class="btn btn-small btn-ghost" href="/admin/bookings.csv?<%= new URLSearchParams(Object.entries(q).filter(([k, v]) => v && k !== 'page' && typeof v === 'string')) %>">Export CSV</a><% } %>
 </div>
 <form class="admin-filters" method="get">
   <input name="q" placeholder="#id, host email/phone, restaurant, order id" value="<%= q.q || '' %>">
@@ -12,7 +12,7 @@
   <label class="small">to <input type="date" name="to" value="<%= q.to || '' %>"></label>
   <button class="btn btn-small">Filter</button>
 </form>
-<p class="small muted"><%= total %> booking<%= total === 1 ? '' : 's' %> · confirmed GMV <strong><%= money.format(sums.gmv) %></strong> · platform fees <strong><%= money.format(sums.fees) %></strong></p>
+<p class="small muted"><%= total %> booking<%= total === 1 ? '' : 's' %><% if (canFinance) { %> · confirmed GMV <strong><%= money.format(sums.gmv) %></strong> · platform fees <strong><%= money.format(sums.fees) %></strong><% } %></p>
 <div class="table-wrap"><table>
   <thead><tr><th>#</th><th>Party</th><th>Event</th><th>Venue</th><th>Guests</th><th>RSVP yes</th><th>Status</th><th>Total</th></tr></thead>
   <tbody><% rows.forEach(b => { %>

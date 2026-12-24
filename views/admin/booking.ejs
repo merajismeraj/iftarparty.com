@@ -25,13 +25,13 @@
       <% addons.forEach(a => { %><div><span><%= a.name %><%= a.pricing === 'per_guest' ? ` (${a.quantity} × ${money.format(a.unit_price, b.currency)})` : '' %></span><span><%= money.format(a.total, b.currency) %></span></div><% }) %>
       <div><span>Venue fee</span><span><%= money.format(b.hire_fee, b.currency) %></span></div>
       <% if (b.extra_time_total) { %><div><span>Extra time</span><span><%= money.format(b.extra_time_total, b.currency) %></span></div><% } %>
-      <div><span>Platform fee</span><span><%= money.format(b.platform_fee, b.currency) %></span></div>
+      <% if (canFinance) { %><div><span>Platform fee</span><span><%= money.format(b.platform_fee, b.currency) %></span></div><% } else { %><div><span>Service fee</span><span>·</span></div><% } %>
       <div class="total"><span>Total</span><span><%= money.format(b.total_amount, b.currency) %></span></div>
     </div>
-    <dl class="kv">
+    <% if (canFinance) { %><dl class="kv">
       <dt>Restaurant share</dt><dd><%= money.format(b.total_amount - b.platform_fee, b.currency) %></dd>
       <dt>Payout</dt><dd><% if (b.status === 'confirmed') { %><%- include('_status', { s: b.payout_status }) %> <%= b.payout_ref ? `ref ${b.payout_ref}` : '' %><% } else { %>— (no payout for <%= b.status.replace('_', ' ') %> bookings)<% } %></dd>
-    </dl>
+    </dl><% } else { %><p class="small muted">The fee split, payout and payment ledger are visible to the super admin only.</p><% } %>
   </div>
 </div>
 
@@ -60,6 +60,7 @@
 
 <p><% if (b.paid_at) { %><a class="btn btn-small btn-ghost" href="/bookings/<%= b.id %>/receipt">Receipt</a><% } %></p>
 
+<% if (canFinance) { %>
 <h2 class="h3">Payments ledger</h2>
 <div class="table-wrap"><table>
   <thead><tr><th>Order</th><th>Provider</th><th>Amount</th><th>Status</th><th>Refund</th><th></th></tr></thead>
@@ -82,11 +83,15 @@
   <% }) %>
   <% if (!ledger.length) { %><tr><td colspan="6" class="muted">No payment attempts.</td></tr><% } %></tbody>
 </table></div>
+<% } %>
 <% if (b.status === 'pending_payment' || ledger.some(p => p.status === 'created')) { %>
   <form method="post" action="/admin/bookings/<%= b.id %>/verify" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-ghost">Re-check open orders with gateway</button></form>
 <% } %>
 
-<% if (['confirmed', 'pending_payment'].includes(b.status)) { %>
+<% if (b.status === 'confirmed' && !canFinance) { %>
+  <h2 class="h3" id="cancel">Cancel booking</h2>
+  <p class="muted">This booking is paid, so cancelling it means deciding the refund. Ask the super admin to cancel it.</p>
+<% } else if (['confirmed', 'pending_payment'].includes(b.status)) { %>
   <h2 class="h3" id="cancel">Cancel booking</h2>
   <form class="card form-card narrow-form" method="post" action="/admin/bookings/<%= b.id %>/cancel">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">

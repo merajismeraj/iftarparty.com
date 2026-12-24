@@ -193,8 +193,26 @@ module.exports = (db) => {
       `SELECT r.city, COUNT(*) AS n FROM venues v JOIN restaurants r ON r.id = v.restaurant_id
        WHERE v.active = 1 AND r.status = 'approved' AND r.city <> '' GROUP BY r.city ORDER BY n DESC LIMIT 8`
     ).all();
+    // Restaurants to browse on the homepage: bookable ones first (photo, area, lowest menu price),
+    // then partners that are coming soon.
+    const live = await db.prepare(
+      `SELECT * FROM (
+         SELECT r.id, r.name, r.area, r.city, r.cuisine,
+                (SELECT MIN(m.price_per_person) FROM menus m WHERE m.restaurant_id = r.id AND m.active = 1) AS from_price,
+                (SELECT v.id FROM venues v WHERE v.restaurant_id = r.id AND v.active = 1 ORDER BY v.id LIMIT 1) AS venue_id,
+                (SELECT vi.filename FROM venue_images vi JOIN venues v ON v.id = vi.venue_id
+                  WHERE v.restaurant_id = r.id AND v.active = 1 ORDER BY v.id, vi.sort_order, vi.id LIMIT 1) AS image,
+                (SELECT ROUND(AVG(rv.rating), 1) FROM reviews rv WHERE rv.restaurant_id = r.id AND rv.status = 'approved') AS rating
+         FROM restaurants r
+         WHERE r.status = 'approved'
+           AND EXISTS (SELECT 1 FROM venues v WHERE v.restaurant_id = r.id AND v.active = 1)
+           AND EXISTS (SELECT 1 FROM menus m WHERE m.restaurant_id = r.id AND m.active = 1)
+       ) t ORDER BY (t.image IS NULL), t.name LIMIT 16`
+    ).all();
+    const soon = (await waitlist.comingSoon(db, {})).slice(0, Math.max(0, 12 - live.length));
+    const showcase = [...live.map((r) => ({ ...r, live: true })), ...soon.map((r) => ({ ...r, live: false }))];
     // Query params pre-fill the planner when a host taps "Change" on the results page.
-    res.render('home', { cities, q: req.query, today: todayISO() });
+    res.render('home', { cities, q: req.query, today: todayISO(), showcase, liveCount: live.length });
   });
 
   router.get('/search', async (req, res) => {

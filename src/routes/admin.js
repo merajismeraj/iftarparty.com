@@ -2,7 +2,7 @@
 const express = require('express');
 const config = require('../config');
 const { transaction } = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireFinance, canFinance } = require('../middleware/auth');
 const svc = require('../services/bookings');
 const checkout = require('../services/checkout');
 const payments = require('../services/payments');
@@ -322,7 +322,7 @@ module.exports = (db) => {
     res.render('admin/bookings', { title: 'Bookings', rows, q, page, pages: pages(total), total, sums, statuses: BOOKING_STATUSES });
   });
 
-  router.get('/bookings.csv', async (req, res) => {
+  router.get('/bookings.csv', requireFinance, async (req, res) => {
     const f = bookingFilters(req.query);
     const rows = await db.prepare(
       `SELECT b.id, b.title, b.event_date, b.status, u.name AS host, u.email AS host_email, r.name AS restaurant, v.name AS venue,
@@ -379,6 +379,10 @@ module.exports = (db) => {
   router.post('/bookings/:id/cancel', async (req, res) => {
     const b = await svc.getDetailed(db, req.params.id);
     if (!b) return notFound(res, 'Booking');
+    if (b.status === 'confirmed' && !canFinance(req.user)) {
+      req.flash('error', 'Cancelling a paid booking means deciding its refund – ask the super admin.');
+      return res.redirect(`/admin/bookings/${b.id}`);
+    }
     const reason = String(req.body.reason || '').trim();
     if (!reason) {
       req.flash('error', 'A cancellation reason is required – it is emailed to the host.');
@@ -422,7 +426,7 @@ module.exports = (db) => {
     res.redirect(`/admin/bookings/${b.id}`);
   });
 
-  router.post('/payments/:id/refund-refresh', async (req, res) => {
+  router.post('/payments/:id/refund-refresh', requireFinance, async (req, res) => {
     const p = await db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
     if (!p) return notFound(res, 'Payment');
     try {
@@ -435,7 +439,7 @@ module.exports = (db) => {
     res.redirect(`/admin/bookings/${p.booking_id}`);
   });
 
-  router.post('/payments/:id/refund-retry', async (req, res) => {
+  router.post('/payments/:id/refund-retry', requireFinance, async (req, res) => {
     const p = await db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
     if (!p) return notFound(res, 'Payment');
     // Orphan payments (duplicate/late) that never got refunded have refund_amount 0 – refund in full.
@@ -452,7 +456,7 @@ module.exports = (db) => {
   });
 
   // ---------- Payouts ----------
-  router.get('/payouts', async (req, res) => {
+  router.get('/payouts', requireFinance, async (req, res) => {
     const today = svc.todayISO();
     const owed = await db.prepare(
       `SELECT r.id, r.name, r.city, r.payout_name, r.payout_upi, r.payout_account, r.payout_ifsc,
@@ -478,7 +482,7 @@ module.exports = (db) => {
    * What's owed, as a bank bulk-transfer sheet: one row per restaurant with its payee details. Upload it to the
    * bank (most Indian banks accept these columns, or map them), make the transfers, then "Mark paid" with the UTR.
    */
-  router.get('/payouts.csv', async (req, res) => {
+  router.get('/payouts.csv', requireFinance, async (req, res) => {
     const rows = await db.prepare(
       `SELECT r.id, r.name, r.payout_name, r.payout_account, r.payout_ifsc, r.payout_upi, u.email,
               COUNT(b.id) AS bookings, SUM(b.total_amount - b.platform_fee) AS amount, string_agg(b.id::text, ' ' ORDER BY b.id) AS booking_ids
@@ -496,7 +500,7 @@ module.exports = (db) => {
     res.type('text/csv').attachment(`iftarparty-payouts-${svc.todayISO()}.csv`).send(`${lines.join('\n')}\n`);
   });
 
-  router.post('/payouts', async (req, res) => {
+  router.post('/payouts', requireFinance, async (req, res) => {
     const restaurantId = Number(req.body.restaurant_id);
     const reference = String(req.body.reference || '').trim().slice(0, 100);
     const ids = String(req.body.booking_ids || '').split(',').map(Number).filter(Number.isInteger);
@@ -544,6 +548,48 @@ module.exports = (db) => {
        ${base} ORDER BY u.id DESC LIMIT ? OFFSET ?`
     ).all(...params, PAGE_SIZE, (page - 1) * PAGE_SIZE);
     res.render('admin/users', { title: 'Users', rows, q, page, pages: pages(total), total });
+  });
+
+  // Admin access: grant by email (an existing host is promoted; otherwise a Google sign-in-only admin
+  // account is created for that address), and revoke (never yourself, never the last admin).
+  router.post('/admins', async (req, res) => {
+    const email = normalizeEmail(req.body.email);
+    const name = String(req.body.name || '').trim().slice(0, 120);
+    if (!email) {
+      req.flash('error', 'Enter a valid email address for the new admin.');
+      return res.redirect('/admin/users?role=admin');
+    }
+    const existing = await db.prepare('SELECT * FROM users WHERE lower(email) = ?').get(email);
+    if (existing?.role === 'admin') {
+      req.flash('info', `${email} is already an admin.`);
+    } else if (existing?.role === 'restaurant') {
+      req.flash('error', `${email} is a restaurant owner's account. Use a different email for admin access.`);
+    } else if (existing) {
+      await db.prepare(`UPDATE users SET role = 'admin', status = 'active' WHERE id = ?`).run(existing.id);
+      await audit.log(db, req.user.id, 'admin.grant', 'user', existing.id, `${email} (was host)`);
+      req.flash('success', `${existing.name} (${email}) is now an admin. They sign in as usual.`);
+    } else {
+      const id = Number((await db.prepare(`INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '', 'admin')`)
+        .run(name || email.split('@')[0], email)).lastInsertRowid);
+      await audit.log(db, req.user.id, 'admin.grant', 'user', id, `${email} (new account)`);
+      req.flash('success', `${email} is now an admin. They sign in with “Continue with Google” using that address.`);
+    }
+    res.redirect('/admin/users?role=admin');
+  });
+
+  router.post('/users/:id/revoke-admin', async (req, res) => {
+    const u = await db.prepare(`SELECT * FROM users WHERE id = ? AND role = 'admin'`).get(req.params.id);
+    if (!u) return notFound(res, 'Admin');
+    const admins = (await db.prepare(`SELECT COUNT(*) n FROM users WHERE role = 'admin' AND status = 'active'`).get()).n;
+    if (u.id === req.user.id) req.flash('error', 'You can’t remove your own admin access.');
+    else if (config.superAdminEmail && String(u.email).toLowerCase() === config.superAdminEmail) req.flash('error', 'The super admin can’t be removed here.');
+    else if (admins <= 1) req.flash('error', 'Keep at least one admin.');
+    else {
+      await db.prepare(`UPDATE users SET role = 'host' WHERE id = ?`).run(u.id);
+      await audit.log(db, req.user.id, 'admin.revoke', 'user', u.id, u.email);
+      req.flash('success', `${u.email} is no longer an admin.`);
+    }
+    res.redirect('/admin/users?role=admin');
   });
 
   router.post('/users/:id/status', async (req, res) => {
@@ -645,7 +691,7 @@ module.exports = (db) => {
 
   // ---------- Settings & audit ----------
   /** Every table as JSON, read inside one transaction so the snapshot is consistent. */
-  router.get('/backup', async (req, res) => {
+  router.get('/backup', requireFinance, async (req, res) => {
     const { transaction } = require('../db');
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const dump = await transaction(db, async () => {
@@ -744,7 +790,7 @@ module.exports = (db) => {
   });
 
   router.post('/settings', async (req, res) => {
-    const fee = Number(req.body.platform_fee_percent);
+    const fee = canFinance(req.user) && req.body.platform_fee_percent !== undefined ? Number(req.body.platform_fee_percent) : await settings.feePercent(db);
     // Each field is optional so older forms/scripts can update one setting at a time.
     const minDishes = req.body.min_package_dishes === undefined ? await settings.minPackageDishes(db) : Number(req.body.min_package_dishes);
     const minutes = req.body.included_minutes === undefined ? await settings.includedMinutes(db) : Number(req.body.included_minutes);
@@ -769,9 +815,11 @@ module.exports = (db) => {
 
   router.get('/audit', async (req, res) => {
     const page = pageOf(req.query);
-    const total = (await db.prepare('SELECT COUNT(*) n FROM admin_actions').get()).n;
+    // Money actions (payouts, refunds, exports, backups) are listed for the super admin only.
+    const hide = canFinance(req.user) ? '' : `WHERE a.action NOT LIKE 'payout.%' AND a.action NOT IN ('payment.refund', 'database.backup', 'booking.cancel', 'booking.cancel_failed')`;
+    const total = (await db.prepare(`SELECT COUNT(*) n FROM admin_actions a ${hide}`).get()).n;
     const rows = await db.prepare(
-      `SELECT a.*, u.name AS admin_name FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id ORDER BY a.id DESC LIMIT ? OFFSET ?`
+      `SELECT a.*, u.name AS admin_name FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id ${hide} ORDER BY a.id DESC LIMIT ? OFFSET ?`
     ).all(PAGE_SIZE, (page - 1) * PAGE_SIZE);
     res.render('admin/audit', { title: 'Audit log', rows, q: req.query, page, pages: pages(total), total });
   });

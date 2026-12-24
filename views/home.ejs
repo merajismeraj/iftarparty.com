@@ -59,4 +59,16 @@
     <p class="plan-trust small">Pay online · Venue reserved instantly · WhatsApp &amp; email invites</p>
   </div>
 </section>
+
+<% if (showcase.length) { %>
+  <section class="rail-sec" aria-label="Restaurants on IftarParty">
+    <div class="wrap">
+      <div class="rail-head"><div><h2 class="home-h2">Restaurants on IftarParty</h2><p class="muted small"><%= liveCount %> bookable now<%= showcase.length > liveCount ? ` · ${showcase.length - liveCount} coming soon` : '' %></p></div><a href="/search" class="btn btn-small btn-ghost">See all</a></div>
+    </div>
+    <div class="rail" tabindex="0">
+      <% showcase.forEach((r) => { %><%- include('partials/rest-card', { r }) %><% }) %>
+      <a class="rcard rcard-more" href="/search"><span>See all venues →</span></a>
+    </div>
+  </section>
+<% } %>
 <%- include('partials/foot') %>

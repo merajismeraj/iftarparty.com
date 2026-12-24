@@ -136,6 +136,9 @@ const config = {
   // Hosts confirm their email before paying. On by default once email can actually be delivered (SMTP set).
   requireEmailVerification: env.REQUIRE_EMAIL_VERIFICATION ? env.REQUIRE_EMAIL_VERIFICATION === 'true' : Boolean(env.SMTP_HOST),
   isProduction: env.NODE_ENV === 'production',
+  // The one admin who sees money: payouts, revenue, restaurants' bank details, refunds, exports and
+  // backups. Other admins run operations only. Unset = every admin (local development and tests).
+  superAdminEmail: String(env.SUPER_ADMIN_EMAIL || env.ADMIN_EMAIL || '').trim().toLowerCase(),
 };
 
 if (config.isProduction && config.sessionSecret === 'dev-only-secret-change-me') {
