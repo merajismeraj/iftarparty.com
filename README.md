@@ -118,7 +118,7 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
 
 **Using AiSensy instead of Meta directly.** If your number is managed through AiSensy, set `AISENSY_API_KEY` (AiSensy → Developer → API Campaign key) instead of `WHATSAPP_TOKEN`. In AiSensy, get the two templates above approved, then create two **API campaigns** (Campaigns → + Launch → API Campaign), one on each template, and set them **Live**. Their names go in `AISENSY_INVITE_CAMPAIGN` (default `iftar_invite`) and `AISENSY_CANCEL_CAMPAIGN` (default `iftar_cancelled`). The variable count and order must match exactly, or AiSensy rejects the message. AiSensy does not send delivery receipts to IftarParty, so guests show as *sent*; delivery and read reports are in the AiSensy dashboard.
 
-**Optional WhatsApp messages.** These are off until you turn them on (email goes out either way). Submit each as a **Utility** template. With Meta, set the template name (`WHATSAPP_*_TEMPLATE`). With AiSensy, create a Live API campaign on it and set its name in `AISENSY_CONFIRM_CAMPAIGN` / `AISENSY_RESTAURANT_CAMPAIGN` / `AISENSY_REMINDER_CAMPAIGN` (or set the template name and name the campaign the same).
+**Optional WhatsApp messages.** With AiSensy these are on by default: each uses the API campaign already created in IftarParty's AiSensy project (names in `src/config.js`). Set `AISENSY_<NAME>_CAMPAIGN` to use another campaign, or to `off` to stop one. Email goes out either way. Submit each as a **Utility** template. With Meta, set the template name (`WHATSAPP_*_TEMPLATE`). With AiSensy, create a Live API campaign on it and set its name in `AISENSY_CONFIRM_CAMPAIGN` / `AISENSY_RESTAURANT_CAMPAIGN` / `AISENSY_REMINDER_CAMPAIGN` (or set the template name and name the campaign the same).
 
    **`iftar_booking_confirmed`**, to the host after payment (`WHATSAPP_CONFIRM_TEMPLATE`)
    ```
@@ -164,7 +164,7 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
    ```
    `{{1}}` guest's first name · `{{2}}` party title · `{{3}}` date and time · `{{4}}` venue, restaurant, area · `{{5}}` RSVP link
 
-**The other WhatsApp messages.** Every email has a WhatsApp twin. Each one stays off until you set it up: submit the template (Utility), then set `AISENSY_<NAME>_CAMPAIGN` to its Live API campaign (AiSensy) or `WHATSAPP_<NAME>_TEMPLATE` to its name (Meta). **Admin → System check** lists every message, whether it's on, its setting and its variables, and sends a test of each. Team alerts go to the numbers in `ALERT_WHATSAPP` (comma-separated).
+**The other WhatsApp messages.** Every email has a WhatsApp twin. With AiSensy each one uses its default campaign (the template and campaign names below are already approved and live), so nothing needs setting; `AISENSY_<NAME>_CAMPAIGN=off` stops one. With Meta, each stays off until `WHATSAPP_<NAME>_TEMPLATE` names its approved template. **Admin → System check** lists every message, whether it's on, its setting and its variables, and sends a test of each. Team alerts go to the numbers in `ALERT_WHATSAPP` (comma-separated).
 
 | `<NAME>` | Suggested template | To | When | Variables |
 |---|---|---|---|---|

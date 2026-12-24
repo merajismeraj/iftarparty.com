@@ -9,6 +9,10 @@ process.env.UPLOAD_DIR = tmp;
 process.env.BASE_URL = 'http://test.local';
 process.env.CASHFREE_APP_ID = '';
 process.env.CASHFREE_SECRET_KEY = '';
+// Tests turn optional WhatsApp messages on one at a time, so start with every default campaign off.
+for (const k of ['CONFIRM', 'RESTAURANT', 'REMINDER', 'HOST_REMINDER', 'RESTAURANT_REMINDER', 'BOOKING_CANCELLED', 'LISTING_STATUS',
+  'PAYOUT', 'REQUEST_RECEIVED', 'REQUEST_UPDATE', 'TEAM_REQUEST', 'TEAM_ERROR', 'PARTNER_WELCOME', 'REVIEW_HOST', 'REVIEW_OWNER',
+  'WAITLIST_OPEN']) process.env[`AISENSY_${k}_CAMPAIGN`] = 'off';
 process.env.SMTP_HOST = '';
 process.env.WHATSAPP_TOKEN = '';
 process.env.PLATFORM_FEE_PERCENT = '5';
