@@ -2,7 +2,7 @@
 const express = require('express');
 const config = require('../config');
 const money = require('../services/money');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, canFinance } = require('../middleware/auth');
 const { images: imageUpload } = require('../middleware/uploads');
 const storage = require('../services/storage');
 const { todayISO, rsvpSummary, bookingAddons, isValidDate, addDays } = require('../services/bookings');
@@ -179,6 +179,8 @@ module.exports = (db) => {
   });
 
   router.get('/payouts', async (req, res) => {
+    // An admin managing the listing sees the restaurant's money only if they are the super admin.
+    if (req.managing && !canFinance(req.user)) return res.status(403).render('error', { title: 'Not allowed', message: 'Payouts and financial data are limited to the super admin.' });
     const rid = req.restaurant.id;
     const today = todayISO();
     const totals = await db.prepare(
@@ -263,6 +265,10 @@ module.exports = (db) => {
       payout_account: str(b.payout_account, 34).replace(/\s/g, ''), payout_ifsc: str(b.payout_ifsc, 11).toUpperCase(),
       location: str(b.location, 60),
     };
+    if (req.managing && !canFinance(req.user)) {
+      // Bank details are hidden from other admins, so keep what is on file.
+      for (const k of ['payout_name', 'payout_upi', 'payout_account', 'payout_ifsc']) form[k] = req.restaurant[k] || '';
+    }
     const errors = [];
     const loc = parseLocation(form.location);
     if (loc.error) errors.push(loc.error);

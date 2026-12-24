@@ -31,8 +31,10 @@
     <div class="stat"><span class="stat-n"><%= venues.filter(v => v.active).length %></span><span class="muted">Live venues</span></div>
     <div class="stat"><span class="stat-n"><%= menus.filter(m => m.active).length %></span><span class="muted">Menus offered</span></div>
     <div class="stat"><span class="stat-n"><%= bookings.length %></span><span class="muted">Upcoming parties</span></div>
+    <% if (canFinance) { %>
     <div class="stat"><span class="stat-n"><%= money.format(stats.revenue) %></span><span class="muted">Booked revenue</span></div>
     <div class="stat"><span class="stat-n"><%= money.format(stats.paid_out) %></span><span class="muted">Paid out to you</span></div>
+    <% } %>
   </div>
 
   <% if (!venues.length || !menus.length) { %>

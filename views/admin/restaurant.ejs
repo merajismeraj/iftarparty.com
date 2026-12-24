@@ -57,12 +57,12 @@
       </form>
     </details>
     <% if (r.website) { %><p class="small">Website: <a href="<%= /^https?:\/\//i.test(r.website) ? r.website : `https://${r.website}` %>" rel="noopener nofollow" target="_blank"><%= r.website %></a></p><% } %>
-    <dl class="kv">
+    <% if (canFinance) { %><dl class="kv">
       <dt>Payee</dt><dd><%= r.payout_name || '—' %></dd>
       <dt>UPI</dt><dd><%= r.payout_upi || '—' %></dd>
       <dt>Account</dt><dd><%= r.payout_account || '—' %></dd>
       <dt>IFSC</dt><dd><%= r.payout_ifsc || '—' %></dd>
-    </dl>
+    </dl><% } else { %><p class="small muted">Payout details: <%= r.payout_upi || r.payout_account ? 'on file' : 'not added yet' %> (visible to the super admin).</p><% } %>
     <% if (r.description) { %><p class="small muted prewrap"><%= r.description %></p><% } %>
   </div>
 </div>
@@ -114,11 +114,11 @@
 
 <h2 class="h3">Bookings</h2>
 <div class="table-wrap"><table>
-  <thead><tr><th>#</th><th>Party</th><th>Date</th><th>Venue</th><th>Status</th><th>Total</th><th>Payout</th></tr></thead>
+  <thead><tr><th>#</th><th>Party</th><th>Date</th><th>Venue</th><th>Status</th><th>Total</th><% if (canFinance) { %><th>Payout</th><% } %></tr></thead>
   <tbody><% bookings.forEach(b => { %>
     <tr><td><a href="/admin/bookings/<%= b.id %>">#<%= b.id %></a></td><td><%= b.title %></td><td class="nowrap"><%= b.event_date %></td><td><%= b.venue_name %></td>
       <td><%- include('_status', { s: b.status }) %></td><td class="nowrap"><%= money.format(b.total_amount, b.currency) %></td>
-      <td><%= b.status === 'confirmed' ? b.payout_status : '—' %></td></tr>
+      <% if (canFinance) { %><td><%= b.status === 'confirmed' ? b.payout_status : '—' %></td><% } %></tr>
   <% }) %>
   <% if (!bookings.length) { %><tr><td colspan="7" class="muted">No bookings yet.</td></tr><% } %></tbody>
 </table></div>

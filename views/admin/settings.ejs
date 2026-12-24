@@ -5,7 +5,7 @@
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <h2 class="h3">Commission</h2>
     <%- include('../partials/errors') %>
-    <label class="field"><span>Platform fee (% added on top of food + venue fee)</span><input type="number" name="platform_fee_percent" min="0" max="30" step="0.01" value="<%= fee %>"></label>
+    <label class="field"><span>Platform fee (% added on top of food + venue fee)</span><input type="number" name="platform_fee_percent" min="0" max="30" step="0.01" value="<%= fee %>" <%= canFinance ? '' : 'disabled' %>><% if (!canFinance) { %><small class="muted">Only the super admin can change the platform fee.</small><% } %></label>
     <p class="small muted">Applies to new reservations only; each booking stores the fee it was quoted.</p>
     <h2 class="h3">Packages</h2>
     <label class="field"><span>Minimum dishes a host must pick in a package (all courses combined)</span><input type="number" name="min_package_dishes" min="1" max="30" step="1" value="<%= minDishes %>"></label>
@@ -31,9 +31,9 @@
       <p class="small muted">Sends the invitation template with sample party details to this number<%= wa === 'aisensy' ? ' through AiSensy' : '' %>, and shows the provider’s reply.</p>
       <button class="btn btn-ghost btn-block" <%= wa ? '' : 'disabled' %>>Send test</button>
     </form>
-    <h2 class="h3">Backup</h2>
+    <% if (canFinance) { %><h2 class="h3">Backup</h2>
     <p class="small muted">Download every table (bookings, guests, payments…) as one JSON file. Photos live in storage and are not included. Supabase also keeps daily backups.</p>
-    <a class="btn btn-ghost btn-block" href="/admin/backup">Download database backup</a>
+    <a class="btn btn-ghost btn-block" href="/admin/backup">Download database backup</a><% } %>
   </div>
 </div>
 <%- include('_close') %>
