@@ -4,8 +4,9 @@
   const pickedBudget = q.budget_type === 'total' ? '' : (q.budget || '');
   if (pickedBudget && !budgets.some(([v]) => v === pickedBudget) && Number(pickedBudget) > 0) budgets.splice(3, 0, [pickedBudget, `Up to ${money.format(Math.round(Number(pickedBudget) * 100))}`]);
 %>
-<section class="plan">
-  <div class="wrap plan-wrap">
+<section class="plan <%= layout === 'c' && showcase.length ? 'plan-has-split' : '' %>">
+  <div class="wrap plan-wrap <%= layout === 'c' && showcase.length ? 'plan-split' : '' %>">
+  <div class="plan-main">
     <h1>Plan your <em>Iftar</em> party</h1>
     <p class="lead">You focus on the guest, we take care of the rest!</p>
 
@@ -58,5 +59,35 @@
 
     <p class="plan-trust small">Pay online · Venue reserved instantly · WhatsApp &amp; email invites</p>
   </div>
+  <% if (layout === 'c' && showcase.length) { %>
+    <aside class="plan-aside" aria-label="Restaurants on IftarParty">
+      <p class="plan-aside-title">On IftarParty now</p>
+      <div class="vscroll <%= showcase.length >= 4 ? 'is-moving' : '' %>"><div class="vscroll-track">
+        <% (showcase.length >= 4 ? [...showcase, ...showcase] : showcase).forEach((r, i) => { %><%- include('partials/rest-card', { r, compact: true, dup: i >= showcase.length }) %><% }) %>
+      </div></div>
+    </aside>
+  <% } %>
+  </div>
 </section>
+
+<% if (layout === 'b' && showcase.length) { %>
+  <section class="strip" aria-label="Restaurants on IftarParty">
+    <div class="wrap strip-head"><h2 class="home-h2">Restaurants on IftarParty</h2><a href="/search" class="strip-all">See all →</a></div>
+    <div class="marquee <%= showcase.length >= 4 ? 'is-moving' : '' %>"><div class="marquee-track">
+      <% (showcase.length >= 4 ? [...showcase, ...showcase] : showcase).forEach((r, i) => { %><%- include('partials/rest-card', { r, compact: false, dup: i >= showcase.length }) %><% }) %>
+    </div></div>
+  </section>
+<% } %>
+
+<% if (layout === 'a' && showcase.length) { %>
+  <section class="rail-sec" aria-label="Restaurants on IftarParty">
+    <div class="wrap">
+      <div class="rail-head"><div><h2 class="home-h2">Restaurants on IftarParty</h2><p class="muted small"><%= liveCount %> bookable now<%= showcase.length > liveCount ? ` · ${showcase.length - liveCount} coming soon` : '' %></p></div><a href="/search" class="btn btn-small btn-ghost">See all</a></div>
+    </div>
+    <div class="rail" tabindex="0">
+      <% showcase.forEach((r) => { %><%- include('partials/rest-card', { r, compact: false }) %><% }) %>
+      <a class="rcard rcard-more" href="/search"><span>See all venues →</span></a>
+    </div>
+  </section>
+<% } %>
 <%- include('partials/foot') %>
