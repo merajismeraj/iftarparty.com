@@ -917,50 +917,7 @@ th { background: #f0f7f7; }
 .rail-head p { margin: 4px 0 0; }
 .rail-head .btn { white-space: nowrap; flex: none; }
 .rail { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gutter); padding: 4px var(--gutter) 14px; scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
-.rail, .marquee-track { padding-inline: max(var(--gutter), calc((100vw - 1180px) / 2)); }
+.rail { padding-inline: max(var(--gutter), calc((100vw - 1180px) / 2)); }
 .rail { scroll-padding-inline: max(var(--gutter), calc((100vw - 1180px) / 2)); }
 
-/* B · Moving strip */
-.strip { background: var(--night); color: #fff; padding: 26px 0 30px; overflow: hidden; }
-.strip .home-h2 { color: #fff; font-size: 1.35rem; }
-.strip-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
-.strip-all { color: var(--sun); font-weight: 600; text-decoration: none; }
-.marquee { overflow-x: auto; scrollbar-width: none; }
-.marquee::-webkit-scrollbar { display: none; }
-.marquee-track { display: flex; gap: 14px; width: max-content; padding: 0 var(--gutter); }
-.marquee.is-moving { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.marquee.is-moving .marquee-track { animation: marquee 45s linear infinite; padding-inline: 0 14px; }
-.marquee.is-moving:hover .marquee-track, .marquee.is-moving:focus-within .marquee-track, .marquee.is-moving:active .marquee-track { animation-play-state: paused; }
-.strip .rcard { width: 220px; border: 0; }
-@keyframes marquee { to { transform: translateX(-50%); } }
-
-/* C · Split hero: planner + scrolling column (rail above the planner on phones) */
-.plan-aside { display: none; }
-.plan-split { max-width: 1180px; }
-@media (max-width: 899px) {
-  .plan-has-split .plan-wrap { display: flex; flex-direction: column; }
-  .plan-has-split .plan-aside { display: block; order: -1; margin: -6px calc(-1 * var(--gutter)) 18px; }
-  .plan-aside-title { color: rgba(255, 255, 255, .75); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 0 var(--gutter) 8px; }
-  .plan-aside .vscroll-track { display: flex; gap: 10px; overflow-x: auto; padding: 0 var(--gutter) 4px; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .plan-aside .rcard-compact { width: 150px; }
-  .plan-aside .rcard-compact .rcard-meta { display: none; }
-  .plan-aside .rcard[aria-hidden], .plan-aside .vscroll.is-moving .rcard:nth-child(n + 13) { display: none; }
-}
-@media (min-width: 900px) {
-  .plan-has-split .plan-split { display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 360px); gap: 48px; justify-content: space-between; align-items: start; }
-  .plan-has-split .plan-aside { display: block; }
-  .plan-aside-title { color: rgba(255, 255, 255, .75); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 6px 0 10px; }
-  .vscroll { height: min(560px, calc(100svh - 200px)); overflow: hidden; border-radius: 18px; -webkit-mask-image: linear-gradient(180deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(180deg, transparent, #000 8%, #000 92%, transparent); }
-  .vscroll:not(.is-moving) { overflow-y: auto; height: auto; max-height: min(560px, calc(100svh - 200px)); }
-  .vscroll-track { display: grid; gap: 12px; }
-  .vscroll.is-moving .vscroll-track { animation: vscroll 40s linear infinite; }
-  .vscroll.is-moving:hover .vscroll-track { animation-play-state: paused; }
-  .rcard-compact { width: auto; flex-direction: row; }
-  .rcard-compact .rcard-ph { width: 132px; flex: 0 0 132px; aspect-ratio: auto; min-height: 96px; }
-  .rcard-compact .rcard-body { align-content: center; }
-}
-@keyframes vscroll { to { transform: translateY(calc(-50% - 6px)); } }
-@media (prefers-reduced-motion: reduce) {
-  .marquee.is-moving .marquee-track, .vscroll.is-moving .vscroll-track { animation: none; }
-  .marquee.is-moving { overflow-x: auto; }
 }

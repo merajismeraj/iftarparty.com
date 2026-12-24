@@ -211,10 +211,8 @@ module.exports = (db) => {
     ).all();
     const soon = (await waitlist.comingSoon(db, {})).slice(0, Math.max(0, 12 - live.length));
     const showcase = [...live.map((r) => ({ ...r, live: true })), ...soon.map((r) => ({ ...r, live: false }))];
-    // Layout preview while the homepage design is chosen: ?layout=a|b|c.
-    const layout = ['a', 'b', 'c'].includes(req.query.layout) ? req.query.layout : 'a';
     // Query params pre-fill the planner when a host taps "Change" on the results page.
-    res.render('home', { cities, q: req.query, today: todayISO(), showcase, liveCount: live.length, layout });
+    res.render('home', { cities, q: req.query, today: todayISO(), showcase, liveCount: live.length });
   });
 
   router.get('/search', async (req, res) => {
