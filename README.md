@@ -149,7 +149,7 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
    ```
    `{{1}}` restaurant name · `{{2}}` venue · `{{3}}` date and time · `{{4}}` guests and menu · `{{5}}` dashboard link
 
-   **`iftar_reminder`**, to guests the day before (`WHATSAPP_REMINDER_TEMPLATE`)
+   **`iftar_guest_reminder`**, to guests the day before (`WHATSAPP_REMINDER_TEMPLATE`)
    ```
    Assalamu Alaikum {{1}},
 
@@ -171,16 +171,16 @@ Invites and cancellation notices go out through Meta's official **WhatsApp Cloud
 | `HOST_REMINDER` | `iftar_host_reminder` | Host | Day before | `{{1}}` first name · `{{2}}` party title · `{{3}}` date and time · `{{4}}` RSVP summary · `{{5}}` guest list link |
 | `RESTAURANT_REMINDER` | `iftar_restaurant_reminder` | Restaurant | Day before | `{{1}}` restaurant · `{{2}}` venue · `{{3}}` date and time · `{{4}}` guests, menu and RSVPs · `{{5}}` dashboard link |
 | `BOOKING_CANCELLED` | `iftar_booking_cancelled` | Host | Admin cancels a booking | `{{1}}` first name · `{{2}}` party title · `{{3}}` date and venue · `{{4}}` reason and refund · `{{5}}` link |
-| `LISTING_STATUS` | `iftar_listing_status` | Restaurant | Listing approved, not approved or paused | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` what happened · `{{4}}` details · `{{5}}` dashboard link |
+| `LISTING_STATUS` | `iftar_listing_update` | Restaurant | Listing approved, not approved or paused | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` what happened · `{{4}}` details · `{{5}}` dashboard link |
 | `PAYOUT` | `iftar_payout_sent` | Restaurant | Payout recorded | `{{1}}` first name · `{{2}}` amount · `{{3}}` bookings · `{{4}}` UTR · `{{5}}` payout history link |
 | `REQUEST_RECEIVED` | `iftar_request_received` | Host | Host asks to change or cancel | `{{1}}` first name · `{{2}}` change/cancellation · `{{3}}` party title · `{{4}}` booking link |
-| `REQUEST_UPDATE` | `iftar_request_update` | Host | Admin answers the request | `{{1}}` first name · `{{2}}` change/cancellation · `{{3}}` party title · `{{4}}` reply · `{{5}}` link |
+| `REQUEST_UPDATE` | `iftar_request_reply` | Host | Admin answers the request | `{{1}}` first name · `{{2}}` change/cancellation · `{{3}}` party title · `{{4}}` reply · `{{5}}` link |
 | `TEAM_REQUEST` | `iftar_team_request` | Team | Host asks to change or cancel | `{{1}}` change/cancellation · `{{2}}` booking · `{{3}}` host · `{{4}}` message · `{{5}}` admin link |
 | `TEAM_ERROR` | `iftar_team_error` | Team | Server error (once an hour per error) | `{{1}}` error · `{{2}}` where · `{{3}}` time |
 | `PARTNER_WELCOME` | `iftar_partner_account` | Restaurant | Admin sends a login link | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` email the link went to · `{{4}}` login page |
 | `REVIEW_HOST` | `iftar_review_update` | Host | Review published or sent back | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` update · `{{4}}` link |
-| `REVIEW_OWNER` | `iftar_review_owner` | Restaurant | New review, or reply sent back | `{{1}}` restaurant · `{{2}}` update · `{{3}}` reviews link |
-| `WAITLIST_OPEN` | `iftar_waitlist_open` | Waitlist | Restaurant starts taking bookings | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` venue link |
+| `REVIEW_OWNER` | `iftar_owner_review` | Restaurant | New review, or reply sent back | `{{1}}` restaurant · `{{2}}` update · `{{3}}` reviews link |
+| `WAITLIST_OPEN` | `iftar_waitlist_notice` | Waitlist | Restaurant starts taking bookings | `{{1}}` first name · `{{2}}` restaurant · `{{3}}` venue link |
 
 Example wording (each must start and end with text, not a variable):
 

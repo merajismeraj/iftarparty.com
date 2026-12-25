@@ -16,12 +16,12 @@ const vercelUrl = env.VERCEL_ENV === 'production' && env.VERCEL_PROJECT_PRODUCTI
 
 // AiSensy API campaigns for the optional WhatsApp messages, as created in the IftarParty project.
 const AISENSY_CAMPAIGNS = {
-  CONFIRM: 'iftar_booking_confirmed', RESTAURANT: 'iftar_new_booking', REMINDER: 'iftar_reminder',
+  CONFIRM: 'iftar_booking_confirmed', RESTAURANT: 'iftar_new_booking', REMINDER: 'iftar_guest_reminder',
   HOST_REMINDER: 'iftar_host_reminder', RESTAURANT_REMINDER: 'iftar_restaurant_reminder',
-  BOOKING_CANCELLED: 'iftar_booking_cancelled', LISTING_STATUS: 'iftar_listing_status', PAYOUT: 'iftar_payout_sent',
-  REQUEST_RECEIVED: 'iftar_request_received', REQUEST_UPDATE: 'iftar_request_update', TEAM_REQUEST: 'iftar_team_request',
+  BOOKING_CANCELLED: 'iftar_booking_cancelled', LISTING_STATUS: 'iftar_listing_update', PAYOUT: 'iftar_payout_sent',
+  REQUEST_RECEIVED: 'iftar_request_received', REQUEST_UPDATE: 'iftar_request_reply', TEAM_REQUEST: 'iftar_team_request',
   TEAM_ERROR: 'iftar_team_error', PARTNER_WELCOME: 'iftar_partner_account', REVIEW_HOST: 'iftar_review_update',
-  REVIEW_OWNER: 'iftar_review_owner', WAITLIST_OPEN: 'iftar_waitlist_open',
+  REVIEW_OWNER: 'iftar_owner_review', WAITLIST_OPEN: 'iftar_waitlist_notice',
 };
 function campaign(k) {
   const v = String(env[`AISENSY_${k}_CAMPAIGN`] || '').trim();

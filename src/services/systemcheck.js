@@ -86,7 +86,7 @@ function whatsapp() {
   return check('whatsapp', 'WhatsApp', off.length ? 'warn' : 'ok', `${via}: ${on.length} of ${all.length} messages on. ${teamNote}`, fix);
 }
 
-const SUGGESTED = { confirm: 'iftar_booking_confirmed', restaurant: 'iftar_new_booking', reminder: 'iftar_reminder', payout: 'iftar_payout_sent', review_host: 'iftar_review_update', partner_welcome: 'iftar_partner_account' };
+const SUGGESTED = { confirm: 'iftar_booking_confirmed', restaurant: 'iftar_new_booking', reminder: 'iftar_guest_reminder', listing_status: 'iftar_listing_update', request_update: 'iftar_request_reply', review_owner: 'iftar_owner_review', waitlist_open: 'iftar_waitlist_notice', payout: 'iftar_payout_sent', review_host: 'iftar_review_update', partner_welcome: 'iftar_partner_account' };
 
 /** Every WhatsApp message with whether it's on and which name turns it on, for the table on the page. */
 function whatsappTable() {
