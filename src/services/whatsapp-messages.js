@@ -80,20 +80,20 @@ const WORDING = {
   "cancel": "Assalamu Alaikum {{1}},\n\n{{2}} on {{3}} at {{4}} has been cancelled.\n\nWe're sorry for the inconvenience.",
   "confirm": "Assalamu Alaikum {{1}},\n\nYour booking for {{2}} is confirmed.\n\nWhen: {{3}}\nWhere: {{4}}\n\nAdd your guest list and see your receipt here: {{5}}\n\nThank you for booking with IftarParty.",
   "restaurant": "New booking for {{1}}.\n\nVenue: {{2}}\nWhen: {{3}}\nBooking: {{4}}\n\nDetails are on your dashboard: {{5}}\n\nPlease keep this slot free for the host.",
-  "reminder": "Assalamu Alaikum {{1}},\n\nA reminder that {{2}} is tomorrow.\n\nWhen: {{3}}\nWhere: {{4}}\n\nYour RSVP: {{5}}\n\nSee you there, in shaa Allah.",
+  "reminder": "Assalamu Alaikum {{1}},\n\nThis is a reminder about the Iftar you were invited to, {{2}}, which is tomorrow.\n\nDate and time: {{3}}\nVenue: {{4}}\n\nYou can view or change your RSVP here: {{5}}\n\nThis reminder was sent because you were invited to this event.",
   "host_reminder": "Assalamu Alaikum {{1}},\n\nYour Iftar {{2}} is tomorrow.\n\nWhen: {{3}}\nGuests so far: {{4}}\n\nYour guest list: {{5}}\n\nWe hope it's a blessed evening.",
   "restaurant_reminder": "Reminder for {{1}}: a booking tomorrow.\n\nVenue: {{2}}\nWhen: {{3}}\nBooking: {{4}}\n\nDetails: {{5}}\n\nThank you for hosting with IftarParty.",
   "booking_cancelled": "Assalamu Alaikum {{1}},\n\nYour booking {{2}} on {{3}} has been cancelled.\n\n{{4}}\n\nYour bookings: {{5}}\n\nReply here if you have any questions.",
-  "listing_status": "Assalamu Alaikum {{1}},\n\nAn update on your listing for {{2}}: it {{3}}.\n\n{{4}}\n\nYour dashboard: {{5}}\n\nThank you, the IftarParty team.",
+  "listing_status": "Assalamu Alaikum {{1}},\n\nThe status of your restaurant listing for {{2}} has changed. Your listing {{3}}.\n\nDetails: {{4}}\n\nYou can view your listing in your dashboard: {{5}}\n\nThis is an account notification from IftarParty.",
   "payout": "Assalamu Alaikum {{1}},\n\nYour payout of {{2}} for {{3}} has been sent.\nTransfer reference (UTR): {{4}}\n\nPayout history: {{5}}\n\nIt can take a few hours to show in your bank account.",
   "request_received": "Assalamu Alaikum {{1}},\n\nWe've received your {{2}} request for {{3}}.\n\nYour booking: {{4}}\n\nWe'll reply within a day. Your booking stays confirmed until then.",
-  "request_update": "Assalamu Alaikum {{1}},\n\nAn update on your {{2}} request for {{3}}:\n\n{{4}}\n\nYour booking: {{5}}\n\nThank you, the IftarParty team.",
+  "request_update": "Assalamu Alaikum {{1}},\n\nWe have replied to your {{2}} request for your booking {{3}}.\n\nOur reply: {{4}}\n\nYou can view your booking here: {{5}}\n\nThis is an update on a request you made.",
   "team_request": "New host request: {{1}}.\n\nBooking: {{2}}\nHost: {{3}}\nMessage: {{4}}\n\nOpen it here: {{5}}\n\nPlease reply within a day.",
   "team_error": "IftarParty alert: a server error.\n\nError: {{1}}\nWhere: {{2}}\nWhen: {{3}}\n\nDetails are in your email.",
   "partner_welcome": "Assalamu Alaikum {{1}},\n\nA partner account for {{2}} has been created on IftarParty.\n\nWe've emailed {{3}} a link to set your password.\n\nSign in here: {{4}}\n\nIf you did not expect this, please reply to this message.",
   "review_host": "Assalamu Alaikum {{1}},\n\nAbout your review of {{2}}:\n\n{{3}}\n\nSee it here: {{4}}\n\nThank you for sharing your experience.",
-  "review_owner": "Review update for {{1}}.\n\n{{2}}\n\nSee your reviews: {{3}}\n\nThank you, the IftarParty team.",
-  "waitlist_open": "Assalamu Alaikum {{1}},\n\n{{2}} is now taking Iftar party bookings on IftarParty.\n\nSee venues, menus and prices: {{3}}\n\nYou're getting this because you joined the waitlist."
+  "review_owner": "A review for your restaurant {{1}} on IftarParty has been updated.\n\nUpdate: {{2}}\n\nYou can view and reply to reviews in your dashboard: {{3}}\n\nThis is an account notification.",
+  "waitlist_open": "Assalamu Alaikum {{1}},\n\nYou joined the waitlist to be told when {{2}} opens bookings. Bookings are now open on IftarParty.\n\nBooking page: {{3}}\n\nThis is the notification you asked for when you joined the waitlist."
 };
 for (const m of MESSAGES) m.wording = WORDING[m.key];
 
