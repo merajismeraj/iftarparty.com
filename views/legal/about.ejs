@@ -1,0 +1,22 @@
+<%- include('../partials/head') %>
+<article class="wrap narrow section legal">
+  <p class="eyebrow">About</p>
+  <h1>About IftarParty</h1>
+
+  <p>IftarParty (iftarparty.com) helps you book private Iftar party venues at local restaurants in Hyderabad. Choose a venue and menu, pay online, and send invitations to your guests, who RSVP from their phone. Restaurants list their halls, tables and Iftar menus, and get bookings and payouts through the platform.</p>
+
+  <h2 class="h3">Who runs IftarParty</h2>
+  <p>IftarParty is a brand of <strong><%= legal.name %></strong>.</p>
+  <p>
+    <% if (legal.address) { %>Registered address: <%= legal.address %><br><% } %>
+    Email: <a href="mailto:<%= legal.email %>"><%= legal.email %></a><br>
+    <% if (legal.phone) { %>WhatsApp: <a href="https://wa.me/<%= legal.phone.replace(/\D/g, '') %>"><%= legal.phone %></a><% } %>
+  </p>
+  <p>We send booking confirmations, invitations, reminders and account updates on WhatsApp from this number, under the name IftarParty.</p>
+
+  <h2 class="h3">Help with a booking</h2>
+  <p>Hosts can see and change their bookings under <a href="/my-parties">My parties</a>. For anything else, email or WhatsApp us and we'll reply within a day.</p>
+
+  <p class="muted small"><a href="/terms">Terms of Service</a> · <a href="/privacy">Privacy Policy</a></p>
+</article>
+<%- include('../partials/foot') %>

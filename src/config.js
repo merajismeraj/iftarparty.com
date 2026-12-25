@@ -59,11 +59,12 @@ const config = {
   currency: (env.CURRENCY || 'INR').toUpperCase(),
   platformFeePercent: Number(env.PLATFORM_FEE_PERCENT ?? 5),
   holdMinutes: Number(env.BOOKING_HOLD_MINUTES || 30),
-  // Shown on the Privacy Policy and Terms. Set these to the operator's real details.
+  // The company that runs IftarParty, shown on About, the Privacy Policy, the Terms and in the footer.
   legal: {
-    name: env.LEGAL_NAME || 'IftarParty',
+    name: env.LEGAL_NAME || 'Trillion Ventures Private Limited',
     email: env.CONTACT_EMAIL || 'team@iftarparty.com',
-    address: env.LEGAL_ADDRESS || '',
+    address: env.LEGAL_ADDRESS || 'EdVenture Park HQ, Masab Tank, Hyderabad 500028, Telangana, India',
+    phone: env.CONTACT_PHONE || '+91 80191 36163',
     grievanceOfficer: env.GRIEVANCE_OFFICER || '',
     jurisdiction: env.LEGAL_JURISDICTION || 'Hyderabad, Telangana',
     effectiveDate: env.LEGAL_EFFECTIVE_DATE || '12 November 2026',

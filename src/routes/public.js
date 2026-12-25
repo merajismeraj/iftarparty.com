@@ -186,6 +186,8 @@ module.exports = (db) => {
   const router = express.Router();
 
   router.get('/privacy', (req, res) => res.render('legal/privacy', { title: 'Privacy Policy', legal: config.legal, holdMinutes: config.holdMinutes }));
+  router.get('/about', (req, res) => res.render('legal/about', { title: 'About and contact', legal: config.legal }));
+  router.get('/contact', (req, res) => res.redirect(301, '/about'));
   router.get('/terms', (req, res) => res.render('legal/terms', { title: 'Terms of Service', legal: config.legal, holdMinutes: config.holdMinutes }));
 
   router.get('/', async (req, res) => {
@@ -307,7 +309,7 @@ module.exports = (db) => {
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
       url('/', null, '1.0'), url('/search', null, '0.9'),
       ...venues.map((v) => url(`/venues/${v.id}`, v.updated, '0.8')),
-      url('/privacy', null, '0.2'), url('/terms', null, '0.2'),
+      url('/about', null, '0.3'), url('/privacy', null, '0.2'), url('/terms', null, '0.2'),
       '</urlset>', '',
     ].join('\n'));
   });
