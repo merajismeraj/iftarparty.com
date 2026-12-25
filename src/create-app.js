@@ -78,6 +78,7 @@ function createApp(db) {
   app.use(flash);
   app.use(async (req, res, next) => {
     Object.assign(res.locals, {
+      legalName: config.legal.name,
       money, fmt, packages, path: req.path, query: req.query,
       currency: config.currency, feePercent: await settings.feePercent(db), includedMinutes: await settings.includedMinutes(db), holdMinutes: config.holdMinutes, defaultCountryCode: config.defaultCountryCode,
       baseUrl: config.baseUrl, legal: config.legal, description: null, ogImage: null, jsonLd: null, noindex: PRIVATE_PATH.test(req.path),
