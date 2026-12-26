@@ -1,0 +1,60 @@
+<%- include('_open') %>
+<p class="crumbs"><a href="/admin/users">Users</a> › <%= u.name %></p>
+<section class="profile adm-card">
+  <div class="profile-av" aria-hidden="true"><%= (u.name || '?').trim().charAt(0).toUpperCase() %></div>
+  <div class="profile-main">
+    <h1><%= u.name %> <%- include('_status', { s: u.status }) %></h1>
+    <p class="profile-tags"><span class="tag tag-<%= u.role %>"><%= isSuper ? 'super admin' : u.role %></span>
+      <span class="tag <%= u.email_verified_at ? 'tag-ok' : 'tag-warn' %>"><%= u.email_verified_at ? 'email verified' : 'email not verified' %></span>
+      <span class="tag"><%= u.password_hash ? 'password' : 'Google sign-in only' %></span></p>
+    <p class="profile-contact"><a href="mailto:<%= u.email %>"><%= u.email %></a><% if (u.phone) { %> · <a href="tel:<%= u.phone %>"><%= u.phone %></a> · <a href="https://wa.me/<%= String(u.phone).replace(/\D/g, '') %>" rel="noopener" target="_blank">WhatsApp</a><% } %></p>
+    <p class="muted small">Joined <%= String(u.created_at).slice(0, 10) %> · user #<%= u.id %></p>
+  </div>
+  <div class="profile-actions">
+    <% if (u.status === 'active') { %><form method="post" action="/admin/users/<%= u.id %>/reset-link" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-ghost" data-confirm="Email <%= u.email %> a password reset link?">Send reset link</button></form><% } %>
+    <% if (u.role !== 'admin') { %>
+      <form method="post" action="/admin/users/<%= u.id %>/status" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="/admin/users/<%= u.id %>">
+        <input type="hidden" name="status" value="<%= u.status === 'active' ? 'suspended' : 'active' %>">
+        <button class="btn btn-small <%= u.status === 'active' ? 'btn-danger' : '' %>" data-confirm="<%= u.status === 'active' ? `Suspend ${u.name}? They will be signed out and blocked from signing in.` : '' %>"><%= u.status === 'active' ? 'Suspend' : 'Reactivate' %></button></form>
+    <% } else if (u.id !== user.id && !isSuper) { %>
+      <form method="post" action="/admin/users/<%= u.id %>/revoke-admin" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-ghost" data-confirm="Remove <%= u.name %>’s admin access?">Remove admin</button></form>
+    <% } %>
+  </div>
+</section>
+
+<% if (u.role === 'host' || bookings.length) { %>
+<div class="kpis kpis-4">
+  <div class="kpi"><span class="kpi-l">Confirmed Iftars</span><span class="kpi-n"><%= stats.confirmed %></span><span class="kpi-s"><%= stats.upcoming %> upcoming</span></div>
+  <div class="kpi"><span class="kpi-l">Guests invited</span><span class="kpi-n"><%= stats.guests %></span><span class="kpi-s">across confirmed Iftars</span></div>
+  <% if (canFinance) { %><div class="kpi"><span class="kpi-l">Spent</span><span class="kpi-n"><%= money.format(stats.spent) %></span><span class="kpi-s">confirmed bookings</span></div><% } %>
+  <div class="kpi"><span class="kpi-l">Reviews</span><span class="kpi-n"><%= reviewsBy.length %></span><span class="kpi-s"><%= reviewsBy.filter(r => r.status === 'approved').length %> published</span></div>
+</div>
+<% } %>
+
+<div class="two-col">
+  <div class="stack-a">
+    <% if (restaurant) { %>
+      <section class="adm-card"><div class="adm-card-h"><h2 class="h3">Restaurant</h2></div>
+        <a class="row-link" href="/admin/restaurants/<%= restaurant.id %>"><strong><%= restaurant.name %></strong> <span class="muted small"><%= restaurant.city %></span> <%- include('_status', { s: restaurant.status }) %></a></section>
+    <% } %>
+    <section class="adm-card"><div class="adm-card-h"><h2 class="h3">Bookings</h2><% if (bookings.length) { %><a class="small" href="/admin/bookings?q=<%= encodeURIComponent(u.email) %>">All →</a><% } %></div>
+      <% if (!bookings.length) { %><p class="muted small">No bookings.</p><% } %>
+      <ul class="feed"><% bookings.forEach(b => { %>
+        <li><a href="/admin/bookings/<%= b.id %>"><span class="feed-id">#<%= b.id %></span><span class="feed-main"><strong><%= b.title %></strong><span class="muted small"><%= b.venue_name %>, <%= b.restaurant_name %> · <%= fmt.shortDate(b.event_date) %> · RSVP <%= b.yes %>/<%= b.invited %></span></span>
+          <%- include('_status', { s: b.status }) %><% if (canFinance) { %><span class="feed-amt"><%= money.format(b.total_amount, b.currency) %></span><% } %></a></li>
+      <% }) %></ul></section>
+    <% if (reviewsBy.length) { %><section class="adm-card"><div class="adm-card-h"><h2 class="h3">Reviews written</h2></div>
+      <ul class="feed"><% reviewsBy.forEach(r => { %><li><span class="feed-main"><strong><%= '★'.repeat(r.rating) %> <%= r.title %></strong><span class="muted small"><%= r.restaurant_name %></span></span><%- include('_status', { s: r.status }) %></li><% }) %></ul></section><% } %>
+    <% if (waits.length) { %><section class="adm-card"><div class="adm-card-h"><h2 class="h3">Waitlists</h2></div>
+      <ul class="feed"><% waits.forEach(w => { %><li><span class="feed-main"><strong><%= w.restaurant_name %></strong><span class="muted small">joined <%= String(w.created_at).slice(0, 10) %><%= w.notified_at ? ` · told ${String(w.notified_at).slice(0, 10)}` : '' %></span></span></li><% }) %></ul></section><% } %>
+  </div>
+  <div class="stack-a">
+    <%- include('_notes', { noteType: 'user', noteId: u.id, noteBack: `/admin/users/${u.id}` }) %>
+    <section class="adm-card"><div class="adm-card-h"><h2 class="h3">Messages sent</h2><a class="small" href="/admin/messages">Log →</a></div>
+      <% if (!messages.length) { %><p class="muted small">None.</p><% } %>
+      <ul class="feed"><% messages.forEach(m => { %><li><span class="feed-main"><strong><%= m.kind %></strong><span class="muted small"><%= m.channel %> · <%= String(m.created_at).slice(0, 16).replace('T', ' ') %><%= m.status === 'failed' && m.detail ? ` · ${m.detail}` : '' %></span></span><%- include('_status', { s: m.status }) %></li><% }) %></ul></section>
+    <% if (log.length) { %><section class="adm-card"><div class="adm-card-h"><h2 class="h3">Activity</h2><a class="small" href="/admin/audit?type=user&id=<%= u.id %>">Audit →</a></div>
+      <ul class="timeline"><% log.forEach(a => { %><li><span class="muted small"><%= String(a.created_at).slice(0, 16).replace('T', ' ') %></span> <strong><%= a.admin_name || '—' %></strong> <code><%= a.action %></code> <span class="muted"><%= a.detail %></span></li><% }) %></ul></section><% } %>
+  </div>
+</div>
+<%- include('_close') %>

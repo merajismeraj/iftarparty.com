@@ -1,13 +1,26 @@
 <%- include('_open') %>
-<h1>Audit log</h1>
+<div class="adm-head"><div><p class="adm-kicker">Settings</p><h1>Audit log</h1><p class="muted"><%= total %> action<%= total === 1 ? '' : 's' %><%= Object.keys(q).some(k => k !== 'page' && q[k]) ? ' match' : ' recorded' %>.</p></div></div>
+<form class="admin-filters audit-filters" method="get">
+  <input name="q" placeholder="Search details" value="<%= q.q || '' %>">
+  <select name="admin" data-autosubmit><option value="">Any admin</option><% admins.forEach(a => { %><option value="<%= a.id %>" <%= String(q.admin) === String(a.id) ? 'selected' : '' %>><%= a.name %></option><% }) %></select>
+  <select name="area" data-autosubmit><option value="">Any action</option><% areas.forEach(a => { %><option <%= q.area === a ? 'selected' : '' %>><%= a %></option><% }) %></select>
+  <select name="type" data-autosubmit><option value="">Any target</option><% types.forEach(t => { %><option <%= q.type === t ? 'selected' : '' %>><%= t %></option><% }) %></select>
+  <% if (q.id) { %><input type="hidden" name="id" value="<%= q.id %>"><% } %>
+  <label class="small">From <input type="date" name="from" value="<%= q.from || '' %>"></label>
+  <label class="small">to <input type="date" name="to" value="<%= q.to || '' %>"></label>
+  <button class="btn btn-small">Filter</button>
+  <% if (Object.keys(q).some(k => k !== 'page' && q[k])) { %><a class="small" href="/admin/audit">Clear</a><% } %>
+</form>
 <div class="table-wrap"><table>
   <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
-  <tbody><% rows.forEach(a => { const href = a.entity_type === 'booking' ? `/admin/bookings/${a.entity_id}` : a.entity_type === 'restaurant' ? `/admin/restaurants/${a.entity_id}` : a.entity_type === 'review' ? `/admin/reviews?status=all` : null; %>
-    <tr><td class="small nowrap"><%= a.created_at %></td><td><%= a.admin_name || '—' %></td><td><code><%= a.action %></code></td>
+  <tbody><% rows.forEach(a => { const href = a.entity_type === 'booking' ? `/admin/bookings/${a.entity_id}` : a.entity_type === 'restaurant' ? `/admin/restaurants/${a.entity_id}` : a.entity_type === 'user' ? `/admin/users/${a.entity_id}` : a.entity_type === 'review' ? `/admin/reviews?status=all` : null; %>
+    <tr><td class="small nowrap"><%= String(a.created_at).slice(0, 16).replace('T', ' ') %></td>
+      <td><% if (a.admin_id) { %><a href="/admin/audit?admin=<%= a.admin_id %>"><%= a.admin_name || '—' %></a><% } else { %>—<% } %></td>
+      <td><a class="code-link" href="/admin/audit?area=<%= encodeURIComponent(a.action.split('.')[0]) %>"><code><%= a.action %></code></a></td>
       <td><% if (href) { %><a href="<%= href %>"><%= a.entity_type %> #<%= a.entity_id %></a><% } else { %><%= a.entity_type %><%= a.entity_id ? ` #${a.entity_id}` : '' %><% } %></td>
       <td class="small"><%= a.detail %></td></tr>
   <% }) %>
-  <% if (!rows.length) { %><tr><td colspan="5" class="muted">No admin actions yet.</td></tr><% } %></tbody>
+  <% if (!rows.length) { %><tr><td colspan="5" class="muted">No admin actions match.</td></tr><% } %></tbody>
 </table></div>
 <%- include('_pager') %>
 <%- include('_close') %>

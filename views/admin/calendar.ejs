@@ -1,0 +1,55 @@
+<%- include('_open') %>
+<% const monthName = new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+   const qs = (o) => '?' + new URLSearchParams(Object.entries({ month, restaurant: restaurantId || '', ...o }).filter(([, v]) => v)).toString();
+   const t12 = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}`; };
+   const mg = (min) => t12(`${Math.floor(min / 60)}:${min % 60}`); %>
+<div class="adm-head cal-head">
+  <div><p class="adm-kicker">Calendar</p><h1><%= monthName %></h1>
+    <p class="muted"><%= stats.bookings %> confirmed Iftar<%= stats.bookings === 1 ? '' : 's' %> · <%= stats.guests %> guests<%= stats.busiest > 1 ? ` · busiest night has ${stats.busiest}` : '' %></p></div>
+  <div class="cal-tools">
+    <form method="get" class="cal-filter"><input type="hidden" name="month" value="<%= month %>">
+      <select name="restaurant" data-autosubmit><option value="">All restaurants</option><% restaurants.forEach(r => { %><option value="<%= r.id %>" <%= restaurantId === r.id ? 'selected' : '' %>><%= r.name %></option><% }) %></select>
+      <noscript><button class="btn btn-small">Show</button></noscript></form>
+    <div class="seg">
+      <a class="btn btn-small btn-ghost" href="<%= qs({ month: prev }) %>" aria-label="Previous month">‹</a>
+      <a class="btn btn-small btn-ghost" href="<%= qs({ month: today.slice(0, 7), day: today }) %>">Today</a>
+      <a class="btn btn-small btn-ghost" href="<%= qs({ month: next }) %>" aria-label="Next month">›</a>
+    </div>
+  </div>
+</div>
+<div class="cal-wrap <%= selected ? 'has-day' : '' %>">
+  <div class="cal adm-card">
+    <div class="cal-dow"><% ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(d => { %><span><%= d %></span><% }) %></div>
+    <div class="cal-grid">
+      <% days.forEach(d => { const n = d.bookings.filter(b => b.status === 'confirmed').length; %>
+        <a class="cal-day<%= d.inMonth ? '' : ' out' %><%= d.date === today ? ' today' : '' %><%= d.date < today ? ' past' : '' %><%= selected && selected.date === d.date ? ' sel' : '' %><%= n ? ' busy' : '' %><%= d.closed.length ? ' closed' : '' %>" href="<%= qs({ month: d.date.slice(0, 7), day: d.date }) %>" aria-label="<%= d.date %>: <%= n %> bookings">
+          <span class="cal-num"><%= Number(d.date.slice(8)) %></span>
+          <span class="cal-mg" title="Maghrib in Hyderabad">☾ <%= mg(d.maghrib) %></span>
+          <span class="cal-chips">
+            <% d.bookings.slice(0, 3).forEach(b => { %><span class="chip <%= b.status === 'confirmed' ? '' : 'hold' %>"><b><%= t12(b.arrival_time) %></b> <%= b.restaurant_name %></span><% }) %>
+            <% if (d.bookings.length > 3) { %><span class="chip more">+<%= d.bookings.length - 3 %> more</span><% } %>
+            <% if (d.closed.length) { %><span class="chip shut">Closed: <%= d.closed.map(c => c.venue_name || c.restaurant_name).join(', ') %></span><% } %>
+          </span>
+          <% if (n) { %><span class="cal-dot" aria-hidden="true"><%= n %></span><% } %>
+        </a>
+      <% }) %>
+    </div>
+  </div>
+  <% if (selected) { %>
+    <aside class="adm-card cal-side">
+      <div class="adm-card-h"><h2 class="h3"><%= fmt.longDate(selected.date) %></h2><a class="small" href="<%= qs({}) %>" aria-label="Close">✕</a></div>
+      <p class="muted small">Maghrib in Hyderabad at <strong><%= mg(selected.maghrib) %> PM</strong></p>
+      <% if (!selected.bookings.length) { %><div class="adm-empty"><span class="adm-empty-moon" aria-hidden="true"></span><p>No Iftars booked.</p></div><% } %>
+      <ul class="cal-list"><% selected.bookings.forEach(b => { %>
+        <li><a href="/admin/bookings/<%= b.id %>">
+          <span class="iftar-time"><%= t12(b.arrival_time) %></span>
+          <span class="cal-li-main"><strong><%= b.title %></strong><span class="muted small"><%= b.venue_name %>, <%= b.restaurant_name %> · <%= b.guest_count %> guests · RSVP <%= b.yes %>/<%= b.invited %></span><span class="muted small"><%= b.host_name %><%= b.host_phone ? ` · ${b.host_phone}` : '' %></span></span>
+          <%- include('_status', { s: b.status }) %>
+        </a></li>
+      <% }) %></ul>
+      <% if (selected.closed.length) { %><p class="small"><strong>Closed:</strong> <%= selected.closed.map(c => c.venue_name ? `${c.venue_name} (${c.restaurant_name})` : c.restaurant_name).join(', ') %></p><% } %>
+      <a class="btn btn-small btn-ghost" href="/admin/bookings?from=<%= selected.date %>&to=<%= selected.date %>">Open in bookings list</a>
+    </aside>
+  <% } %>
+</div>
+<%- include('_close') %>

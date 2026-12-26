@@ -127,4 +127,5 @@
 <h2 class="h3">History</h2>
 <ul class="timeline"><% log.forEach(a => { %><li><span class="muted small"><%= a.created_at %></span> <strong><%= a.admin_name %></strong> <%= a.action %> <span class="muted"><%= a.detail %></span></li><% }) %></ul>
 <% } %>
+<%- include('_notes', { noteType: 'restaurant', noteId: r.id, noteBack: `/admin/restaurants/${r.id}` }) %>
 <%- include('_close') %>

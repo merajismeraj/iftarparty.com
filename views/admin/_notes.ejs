@@ -1,0 +1,16 @@
+<section class="adm-card notes" id="notes">
+  <div class="adm-card-h"><h2 class="h3"><svg class="ico" aria-hidden="true"><use href="#i-note"/></svg> Team notes</h2><span class="muted small">Only admins see these</span></div>
+  <form method="post" action="/admin/notes" class="note-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="entity_type" value="<%= noteType %>"><input type="hidden" name="entity_id" value="<%= noteId %>">
+    <textarea name="body" rows="2" maxlength="2000" required placeholder="Called the host – they want vegetarian starters…"></textarea>
+    <button class="btn btn-small">Add note</button>
+  </form>
+  <% if (notes.length) { %><ul class="note-list"><% notes.forEach(n => { %>
+    <li>
+      <div class="note-meta"><span class="adm-avatar sm" aria-hidden="true"><%= (n.admin_name || '?').charAt(0).toUpperCase() %></span><strong><%= n.admin_name || 'Former admin' %></strong> <span class="muted small"><%= String(n.created_at).slice(0, 16).replace('T', ' ') %></span>
+        <% if (n.admin_id === user.id || canFinance) { %><form method="post" action="/admin/notes/<%= n.id %>/delete" class="inline note-del"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="<%= noteBack %>#notes"><button class="linkish small" data-confirm="Delete this note?">Delete</button></form><% } %></div>
+      <p class="prewrap"><%= n.body %></p>
+    </li>
+  <% }) %></ul><% } else { %><p class="muted small">No notes yet.</p><% } %>
+</section>

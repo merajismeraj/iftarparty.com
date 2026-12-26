@@ -30,7 +30,7 @@
   <a class="kpi" href="/admin/bookings?status=confirmed"><span class="kpi-l">Confirmed bookings</span><span class="kpi-n"><%= m.confirmed %></span><span class="kpi-s"><%= m.upcoming %> upcoming · <%= sum('bookings') %> in 14 days</span><%- spark(trend.map((d) => d.bookings)) %></a>
   <a class="kpi" href="/admin/restaurants?status=approved"><span class="kpi-l">Live restaurants</span><span class="kpi-n"><%= m.restaurants_live %></span><span class="kpi-s"><%= m.hosts %> host<%= m.hosts === 1 ? '' : 's' %> signed up</span></a>
   <div class="kpi"><span class="kpi-l">Upcoming RSVPs</span><span class="kpi-n"><%= m.guests_yes %><small>/<%= m.guests_invited %></small></span><span class="kpi-s">said yes / invited</span>
-    <span class="kpi-bar"><i style="width:<%= m.guests_invited ? Math.round(100 * m.guests_yes / m.guests_invited) : 0 %>%"></i></span></div>
+    <span class="kpi-bar"><i data-w="<%= m.guests_invited ? Math.round(100 * m.guests_yes / m.guests_invited) : 0 %>"></i></span></div>
   <% if (canFinance) { %><a class="kpi" href="/admin/bookings?refund=pending"><span class="kpi-l">Refunded</span><span class="kpi-n"><%= money.format(m.refunded) %></span><span class="kpi-s"><%= m.refunds_pending %> processing</span></a><% } %>
 </section>
 
@@ -44,7 +44,7 @@
         <li><a href="/admin/bookings/<%= b.id %>">
           <span class="iftar-time"><%= b.arrival_time %></span>
           <span class="iftar-main"><strong><%= b.title %></strong><span class="muted small"><%= b.venue_name %>, <%= b.restaurant_name %> · <%= b.host_name %><%= b.host_phone ? ` · ${b.host_phone}` : '' %></span>
-            <span class="kpi-bar"><i style="width:<%= pct %>%"></i></span></span>
+            <span class="kpi-bar"><i data-w="<%= pct %>"></i></span></span>
           <span class="iftar-n"><b><%= b.yes %></b>/<%= b.guest_count %><small>RSVP yes</small></span>
         </a></li>
       <% }) %></ul>

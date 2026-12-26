@@ -12,7 +12,7 @@
       <dt>Date</dt><dd><%= fmt.longDate(b.event_date) %> · <%= sessions.get(b.session).label %>, <%= fmt.timeRange(b.arrival_time, b.duration_minutes) %> (<%= fmt.duration(b.duration_minutes) %>)<%= b.unit_label ? ` · ${seating.describe({ kind: b.unit_kind, label: b.unit_label, seats: b.unit_seats }, b.unit_qty)}` : '' %></dd>
       <dt>Venue</dt><dd><%= b.venue_name %>, <%= b.restaurant_name %> (<%= b.city %>)</dd>
       <dt>Menu</dt><dd><%= b.menu_name %> · <%= b.guest_count %> guests<% dishes.forEach(g => { %><br><span class="small"><span class="muted"><%= g.label %>:</span> <%= g.dishes.map(d => d.name).join(', ') %></span><% }) %></dd>
-      <dt>Host</dt><dd><%= b.host_name %><br><%= b.host_email %> · <%= b.host_phone || '—' %></dd>
+      <dt>Host</dt><dd><a href="/admin/users/<%= b.host_id %>"><%= b.host_name %></a><br><%= b.host_email %> · <%= b.host_phone || '—' %></dd>
       <dt>RSVPs</dt><dd><%= rsvp.yes %> yes (<%= rsvp.headcount %> heads) · <%= rsvp.maybe %> maybe · <%= rsvp.no %> no · <%= rsvp.pending %> awaiting · <%= rsvp.invited %> invited</dd>
       <dt>Messages</dt><dd><%= messages.length ? messages.map(x => `${x.channel} ${x.status}: ${x.n}`).join(' · ') : 'none sent' %></dd>
       <% if (b.status === 'cancelled') { %><dt>Cancelled</dt><dd><%= b.cancelled_at || '' %> <%= b.cancel_reason %></dd><% } %>
@@ -58,7 +58,48 @@
   <% }) %>
 <% } %>
 
-<p><% if (b.paid_at) { %><a class="btn btn-small btn-ghost" href="/bookings/<%= b.id %>/receipt">Receipt</a><% } %></p>
+<p><% if (b.paid_at) { %><a class="btn btn-small btn-ghost" href="/bookings/<%= b.id %>/receipt">Receipt</a><% } %>
+  <a class="btn btn-small btn-ghost" href="/admin/calendar?day=<%= b.event_date %>">See the day in calendar</a></p>
+
+<section class="adm-card guests" id="guests">
+  <div class="adm-card-h"><h2 class="h3">Guests <span class="muted small"><%= rsvp.yes %> coming (<%= rsvp.headcount %> heads) of <%= rsvp.invited %></span></h2>
+    <% if (rsvp.invited) { %><div class="rsvp-bar" aria-hidden="true"><span class="y" data-flex="<%= rsvp.yes %>"></span><span class="m" data-flex="<%= rsvp.maybe %>"></span><span class="p" data-flex="<%= rsvp.pending %>"></span><span class="n" data-flex="<%= rsvp.no %>"></span></div><% } %></div>
+  <% if (!guests.length) { %><p class="muted small">The host hasn’t added guests yet.</p><% } else { %>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Guest</th><th>RSVP</th><th>Party</th><th>Email</th><th>WhatsApp</th><th></th></tr></thead>
+    <tbody><% guests.forEach(g => { %>
+      <tr><td><strong><%= g.name %></strong><br><span class="muted small"><%= [g.email, g.phone].filter(Boolean).join(' · ') %></span><% if (g.note) { %><br><span class="small">“<%= g.note %>”</span><% } %></td>
+        <td><span class="rsvp rsvp-<%= g.rsvp_status %>"><%= g.rsvp_status === 'pending' ? 'awaiting' : g.rsvp_status %></span></td>
+        <td><%= g.party_size %></td>
+        <td class="small"><%= g.email ? g.email_status.replace('_', ' ') : '—' %></td>
+        <td class="small"><%= g.phone ? g.whatsapp_status.replace('_', ' ') : '—' %></td>
+        <td><% if (b.status === 'confirmed' && b.event_date >= today) { %><form method="post" action="/admin/guests/<%= g.id %>/resend" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="/admin/bookings/<%= b.id %>#guests"><button class="btn btn-small btn-ghost">Resend</button></form><% } %></td></tr>
+    <% }) %></tbody>
+  </table></div><% } %>
+</section>
+
+<div class="two-col" id="edit">
+  <form class="card form-card" method="post" action="/admin/bookings/<%= b.id %>/edit">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 class="h3">Edit details</h2>
+    <label class="field"><span>Party name</span><input name="title" value="<%= b.title %>" maxlength="120" required></label>
+    <label class="check"><input type="checkbox" name="show_guest_list" <%= Number(b.show_guest_list) ? 'checked' : '' %>> Guests can see who else is coming</label>
+    <button class="btn btn-small">Save</button>
+  </form>
+  <% if (b.status === 'confirmed') { %>
+  <form class="card form-card" method="post" action="/admin/bookings/<%= b.id %>/move" id="move">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 class="h3">Move to another date</h2>
+    <p class="small muted">Same venue, menu, seating and price. The start time follows that day’s Maghrib. We check the venue is free and open first.</p>
+    <label class="field"><span>New date</span><input type="date" name="date" min="<%= today %>" required></label>
+    <label class="field"><span>Note for the host and restaurant <span class="muted">(optional)</span></span><input name="note" maxlength="500" placeholder="As agreed on the phone"></label>
+    <label class="check"><input type="checkbox" name="notify" checked> Email the host and the restaurant</label>
+    <button class="btn btn-small" data-confirm="Move this Iftar to the new date?">Move booking</button>
+  </form>
+  <% } %>
+</div>
+
+<%- include('_notes', { noteType: 'booking', noteId: b.id, noteBack: `/admin/bookings/${b.id}` }) %>
 
 <% if (canFinance) { %>
 <h2 class="h3">Payments ledger</h2>

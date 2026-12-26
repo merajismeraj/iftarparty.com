@@ -74,6 +74,11 @@ module.exports = (db) => {
     const to = req.body?.back;
     return typeof to === 'string' && to.startsWith('/admin') ? to : fallback;
   };
+  const NOTE_TYPES = ['booking', 'user', 'restaurant'];
+  const notesFor = (type, id) => db.prepare(
+    `SELECT n.*, u.name AS admin_name FROM admin_notes n LEFT JOIN users u ON u.id = n.admin_id
+     WHERE n.entity_type = ? AND n.entity_id = ? ORDER BY n.id DESC`
+  ).all(type, id);
   const notFound = (res, what) => res.status(404).render('error', { title: `${what} not found`, message: `That ${what.toLowerCase()} doesn’t exist.` });
 
   // ---------- Overview ----------
@@ -182,7 +187,7 @@ module.exports = (db) => {
       { label: 'Bookings', items: bookings.map((b) => ({ title: `#${b.id} ${b.title}`, sub: `${b.host_name} · ${b.restaurant_name} · ${b.event_date} · ${b.status.replace('_', ' ')}`, href: `/admin/bookings/${b.id}` })) },
       { label: 'Restaurants', items: restaurants.map((r) => ({ title: r.name, sub: [r.area, r.city, r.status].filter(Boolean).join(' · '), href: `/admin/restaurants/${r.id}` })) },
       { label: 'People', items: users.map((u) => ({ title: u.name, sub: [u.role, u.email, u.phone].filter(Boolean).join(' · '),
-        href: u.restaurant_id ? `/admin/restaurants/${u.restaurant_id}` : u.role === 'host' ? `/admin/bookings?q=${encodeURIComponent(u.email)}` : `/admin/users?q=${encodeURIComponent(u.email)}` })) },
+        href: `/admin/users/${u.id}` })) },
     ].filter((g) => g.items.length);
   }
   router.get('/search.json', async (req, res) => res.json({ groups: await search(req.query.q) }));
@@ -312,7 +317,7 @@ module.exports = (db) => {
        WHERE a.entity_type = 'restaurant' AND a.entity_id = ? ORDER BY a.id DESC LIMIT 20`
     ).all(r.id);
     res.render('admin/restaurant', { title: r.name, r, venues, menus, bookings, upcoming, log, statuses: RESTAURANT_STATUSES, waitlist: await waitlist.list(db, r.id), bookable: await waitlist.isBookable(db, r.id),
-      needsLocation: !sunset.placeCoords(r) && !sunset.isKnownCity(r.city) });
+      needsLocation: !sunset.placeCoords(r) && !sunset.isKnownCity(r.city), notes: await notesFor('restaurant', r.id) });
   });
 
   /** Email the owner a link to set a password (for owners added by an admin, or who lost access). */
@@ -449,6 +454,11 @@ module.exports = (db) => {
       title: `Booking #${b.id}`, b, ledger, addons: await svc.bookingAddons(db, b.id), dishes: await require('../services/packages').bookingSelection(db, b.id), rsvp: await svc.rsvpSummary(db, b.id), messages, log,
       paid: await checkout.bookingPayment(db, b), today: svc.todayISO(),
       requests: await db.prepare('SELECT * FROM booking_requests WHERE booking_id = ? ORDER BY id DESC').all(b.id),
+      guests: await db.prepare(
+        `SELECT * FROM guests WHERE booking_id = ?
+         ORDER BY CASE rsvp_status WHEN 'yes' THEN 0 WHEN 'maybe' THEN 1 WHEN 'pending' THEN 2 ELSE 3 END, name`
+      ).all(b.id),
+      notes: await notesFor('booking', b.id),
     });
   });
 
@@ -910,14 +920,254 @@ module.exports = (db) => {
   });
 
   router.get('/audit', async (req, res) => {
-    const page = pageOf(req.query);
+    const q = req.query;
+    const page = pageOf(q);
+    const where = ['1 = 1'];
+    const params = [];
     // Money actions (payouts, refunds, exports, backups) are listed for the super admin only.
-    const hide = canFinance(req.user) ? '' : `WHERE a.action NOT LIKE 'payout.%' AND a.action NOT IN ('payment.refund', 'database.backup', 'booking.cancel', 'booking.cancel_failed')`;
-    const total = (await db.prepare(`SELECT COUNT(*) n FROM admin_actions a ${hide}`).get()).n;
+    if (!canFinance(req.user)) where.push(`a.action NOT LIKE 'payout.%' AND a.action NOT IN ('payment.refund', 'database.backup', 'booking.cancel', 'booking.cancel_failed')`);
+    if (/^\d+$/.test(q.admin || '')) { where.push('a.admin_id = ?'); params.push(Number(q.admin)); }
+    if (/^[a-z_]+$/.test(q.area || '')) { where.push(`a.action LIKE ? ESCAPE '\\'`); params.push(`${q.area.replace(/_/g, '\\_')}.%`); }
+    if (/^[a-z_]+$/.test(q.type || '')) { where.push('a.entity_type = ?'); params.push(q.type); }
+    if (/^\d+$/.test(q.id || '')) { where.push('a.entity_id = ?'); params.push(Number(q.id)); }
+    if (svc.isValidDate(q.from)) { where.push('a.created_at >= ?'); params.push(q.from); }
+    if (svc.isValidDate(q.to)) { where.push('a.created_at < ?'); params.push(svc.addDays(q.to, 1)); }
+    if (q.q?.trim()) { where.push(`(a.detail ILIKE ? ESCAPE '\\' OR a.action ILIKE ? ESCAPE '\\')`); params.push(like(q.q), like(q.q)); }
+    const base = `FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id WHERE ${where.join(' AND ')}`;
+    const total = (await db.prepare(`SELECT COUNT(*) n ${base}`).get(...params)).n;
+    const rows = await db.prepare(`SELECT a.*, u.name AS admin_name ${base} ORDER BY a.id DESC LIMIT ? OFFSET ?`).all(...params, PAGE_SIZE, (page - 1) * PAGE_SIZE);
+    const admins = await db.prepare(`SELECT DISTINCT u.id, u.name FROM admin_actions a JOIN users u ON u.id = a.admin_id ORDER BY u.name`).all();
+    const areas = (await db.prepare(`SELECT DISTINCT split_part(action, '.', 1) AS area FROM admin_actions ORDER BY 1`).all()).map((r) => r.area);
+    const types = (await db.prepare(`SELECT DISTINCT entity_type FROM admin_actions ORDER BY 1`).all()).map((r) => r.entity_type);
+    res.render('admin/audit', { title: 'Audit log', rows, q, page, pages: pages(total), total, admins, areas, types });
+  });
+
+  // ---------- Notes (private to admins) ----------
+  router.post('/notes', async (req, res) => {
+    const type = req.body.entity_type;
+    const id = Number.parseInt(req.body.entity_id, 10);
+    const body = String(req.body.body || '').trim().slice(0, 2000);
+    const fallback = type === 'user' ? `/admin/users/${id}` : type === 'restaurant' ? `/admin/restaurants/${id}` : `/admin/bookings/${id}`;
+    if (!NOTE_TYPES.includes(type) || !Number.isInteger(id)) return res.redirect('/admin');
+    const table = { booking: 'bookings', user: 'users', restaurant: 'restaurants' }[type];
+    if (!await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id)) return notFound(res, type[0].toUpperCase() + type.slice(1));
+    if (!body) req.flash('error', 'Write something first.');
+    else {
+      await db.prepare('INSERT INTO admin_notes (entity_type, entity_id, admin_id, body) VALUES (?, ?, ?, ?)').run(type, id, req.user.id, body);
+      req.flash('success', 'Note added.');
+    }
+    res.redirect(back(req, `${fallback}#notes`));
+  });
+
+  router.post('/notes/:id/delete', async (req, res) => {
+    const n = await db.prepare('SELECT * FROM admin_notes WHERE id = ?').get(req.params.id);
+    if (!n) return notFound(res, 'Note');
+    if (n.admin_id !== req.user.id && !canFinance(req.user)) req.flash('error', 'Only the person who wrote a note can delete it.');
+    else {
+      await db.prepare('DELETE FROM admin_notes WHERE id = ?').run(n.id);
+      req.flash('success', 'Note deleted.');
+    }
+    res.redirect(back(req, '/admin'));
+  });
+
+  // ---------- Calendar ----------
+  router.get('/calendar', async (req, res) => {
+    const today = svc.todayISO();
+    const day = svc.isValidDate(req.query.day) ? req.query.day : null;
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month || '') ? req.query.month : (day || today).slice(0, 7);
+    const first = `${month}-01`;
+    // Weeks start on Monday; the grid shows whole weeks around the month.
+    const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const gridStart = svc.addDays(first, -lead);
+    const nextMonth = svc.addDays(first, 32).slice(0, 7);
+    const monthEnd = svc.addDays(`${nextMonth}-01`, -1);
+    const tail = 6 - ((new Date(`${monthEnd}T00:00:00Z`).getUTCDay() + 6) % 7);
+    const gridEnd = svc.addDays(monthEnd, tail);
+    const restaurantId = /^\d+$/.test(req.query.restaurant || '') ? Number(req.query.restaurant) : null;
+    const rf = restaurantId ? 'AND v.restaurant_id = ?' : '';
+    const rp = restaurantId ? [restaurantId] : [];
+    await svc.expireStaleHolds(db);
     const rows = await db.prepare(
-      `SELECT a.*, u.name AS admin_name FROM admin_actions a LEFT JOIN users u ON u.id = a.admin_id ${hide} ORDER BY a.id DESC LIMIT ? OFFSET ?`
-    ).all(PAGE_SIZE, (page - 1) * PAGE_SIZE);
-    res.render('admin/audit', { title: 'Audit log', rows, q: req.query, page, pages: pages(total), total });
+      `SELECT b.id, b.title, b.event_date, b.arrival_time, b.session, b.status, b.guest_count, v.name AS venue_name, r.name AS restaurant_name, r.id AS restaurant_id,
+              u.name AS host_name, u.phone AS host_phone,
+              (SELECT COUNT(*) FROM guests g WHERE g.booking_id = b.id AND g.rsvp_status = 'yes') AS yes,
+              (SELECT COUNT(*) FROM guests g WHERE g.booking_id = b.id) AS invited
+       FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN restaurants r ON r.id = v.restaurant_id JOIN users u ON u.id = b.host_id
+       WHERE b.event_date BETWEEN ? AND ? AND b.status IN ('confirmed', 'pending_payment') ${rf}
+       ORDER BY b.event_date, b.arrival_time, b.id`
+    ).all(gridStart, gridEnd, ...rp);
+    const closed = await db.prepare(
+      `SELECT c.date, r.name AS restaurant_name, v.name AS venue_name FROM closed_dates c JOIN restaurants r ON r.id = c.restaurant_id
+       LEFT JOIN venues v ON v.id = c.venue_id WHERE c.date BETWEEN ? AND ? ${restaurantId ? 'AND c.restaurant_id = ?' : ''}`
+    ).all(gridStart, gridEnd, ...rp);
+    const days = [];
+    for (let d = gridStart; d <= gridEnd; d = svc.addDays(d, 1)) {
+      days.push({ date: d, inMonth: d.slice(0, 7) === month, bookings: rows.filter((b) => b.event_date === d), closed: closed.filter((c) => c.date === d), maghrib: sunset.maghrib(d, 'Hyderabad') });
+    }
+    const confirmed = rows.filter((b) => b.status === 'confirmed' && b.event_date.slice(0, 7) === month);
+    const restaurants = await db.prepare(`SELECT id, name FROM restaurants WHERE status = 'approved' ORDER BY name`).all();
+    res.render('admin/calendar', {
+      title: 'Calendar', days, month, today, day, restaurantId, restaurants,
+      prev: svc.addDays(first, -1).slice(0, 7), next: nextMonth,
+      selected: day ? days.find((x) => x.date === day) || { date: day, bookings: [], closed: [], maghrib: sunset.maghrib(day, 'Hyderabad') } : null,
+      stats: { bookings: confirmed.length, guests: confirmed.reduce((n, b) => n + Number(b.guest_count), 0), busiest: Math.max(0, ...days.filter((x) => x.inMonth).map((x) => x.bookings.length)) },
+    });
+  });
+
+  // ---------- Booking changes ----------
+  router.post('/bookings/:id/move', async (req, res) => {
+    const before = await svc.getDetailed(db, req.params.id);
+    if (!before) return notFound(res, 'Booking');
+    try {
+      const moved = await svc.moveBooking(db, before.id, String(req.body.date || ''));
+      const b = await svc.getDetailed(db, before.id);
+      const note = String(req.body.note || '').trim().slice(0, 500);
+      let told = '';
+      if (req.body.notify === 'on') {
+        const when = `${require('../services/format').longDate(b.event_date)}, ${require('../services/format').timeRange(b.arrival_time, b.duration_minutes)}`;
+        const rest = await db.prepare(
+          `SELECT u.email, u.name FROM restaurants r JOIN users u ON u.id = r.owner_id WHERE r.id = ?`
+        ).get(b.restaurant_id);
+        const common = { kind: 'request', bookingId: b.id, eyebrow: 'Date changed', heading: b.title, rows: [['Venue', `${b.venue_name}, ${b.restaurant_name}`], ['New date', when], ['Was', require('../services/format').longDate(moved.from)]] };
+        await notifications.email(db, { ...common, to: b.host_email, subject: `New date for ${b.title}`,
+          paragraphs: [`Assalamu Alaikum ${b.host_name.split(/\s+/)[0]},`, `Your Iftar has moved to ${when}. Your guests’ invitation links now show the new date.`, ...(note ? [note] : [])],
+          button: { label: 'View your booking', url: `${config.baseUrl}/bookings/${b.id}` } });
+        if (rest) await notifications.email(db, { ...common, to: rest.email, subject: `Booking #${b.id} moved to ${b.event_date}`,
+          paragraphs: [`${b.title} (${b.guest_count} guests) has moved to ${when}.`, ...(note ? [note] : [])],
+          button: { label: 'Open your dashboard', url: `${config.baseUrl}/restaurant` } });
+        told = ' The host and restaurant have been emailed.';
+      }
+      await audit.log(db, req.user.id, 'booking.move', 'booking', b.id, `${moved.from} → ${moved.to} (${moved.arrival})${note ? ` · ${note}` : ''}`);
+      req.flash('success', `Moved to ${b.event_date}, starting ${moved.arrival}.${told}`);
+    } catch (err) {
+      if (!(err instanceof svc.BookingError)) throw err;
+      req.flash('error', `Not moved: ${err.message}`);
+    }
+    res.redirect(`/admin/bookings/${before.id}`);
+  });
+
+  router.post('/bookings/:id/edit', async (req, res) => {
+    const b = await db.prepare('SELECT * FROM bookings WHERE id = ?').get(req.params.id);
+    if (!b) return notFound(res, 'Booking');
+    const title = String(req.body.title || '').trim().slice(0, 120);
+    if (!title) {
+      req.flash('error', 'The party needs a name.');
+      return res.redirect(`/admin/bookings/${b.id}#edit`);
+    }
+    const show = req.body.show_guest_list === 'on' ? 1 : 0;
+    await db.prepare('UPDATE bookings SET title = ?, show_guest_list = ? WHERE id = ?').run(title, show, b.id);
+    const changes = [title !== b.title && `title “${b.title}” → “${title}”`, show !== Number(b.show_guest_list) && `guest list ${show ? 'shown' : 'hidden'}`].filter(Boolean);
+    if (changes.length) await audit.log(db, req.user.id, 'booking.edit', 'booking', b.id, changes.join('; '));
+    req.flash('success', changes.length ? 'Booking updated.' : 'Nothing changed.');
+    res.redirect(`/admin/bookings/${b.id}`);
+  });
+
+  // ---------- People ----------
+  router.get('/users/:id', async (req, res) => {
+    const u = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+    if (!u) return notFound(res, 'User');
+    const bookings = await db.prepare(
+      `SELECT b.*, v.name AS venue_name, r.name AS restaurant_name,
+              (SELECT COUNT(*) FROM guests g WHERE g.booking_id = b.id) AS invited,
+              (SELECT COUNT(*) FROM guests g WHERE g.booking_id = b.id AND g.rsvp_status = 'yes') AS yes
+       FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN restaurants r ON r.id = v.restaurant_id
+       WHERE b.host_id = ? ORDER BY b.event_date DESC, b.id DESC LIMIT 50`
+    ).all(u.id);
+    const restaurant = await db.prepare('SELECT id, name, status, city FROM restaurants WHERE owner_id = ?').get(u.id);
+    const reviewsBy = await db.prepare(
+      `SELECT rv.id, rv.rating, rv.title, rv.status, r.name AS restaurant_name FROM reviews rv JOIN restaurants r ON r.id = rv.restaurant_id
+       WHERE rv.host_id = ? ORDER BY rv.id DESC LIMIT 20`
+    ).all(u.id);
+    const waits = await db.prepare(
+      `SELECT w.*, r.name AS restaurant_name FROM waitlist w JOIN restaurants r ON r.id = w.restaurant_id
+       WHERE w.user_id = ? OR (w.email IS NOT NULL AND lower(w.email) = lower(?)) ORDER BY w.id DESC`
+    ).all(u.id, u.email);
+    const messages = await db.prepare(
+      `SELECT * FROM message_log WHERE recipient = ? OR (? <> '' AND recipient = ?) ORDER BY id DESC LIMIT 15`
+    ).all(u.email, u.phone || '', normalizePhone(u.phone || '') || u.phone || '');
+    const log = await db.prepare(
+      `SELECT a.*, x.name AS admin_name FROM admin_actions a LEFT JOIN users x ON x.id = a.admin_id
+       WHERE (a.entity_type = 'user' AND a.entity_id = ?) OR a.admin_id = ? ORDER BY a.id DESC LIMIT 20`
+    ).all(u.id, u.id);
+    const confirmed = bookings.filter((b) => b.status === 'confirmed');
+    res.render('admin/user', {
+      title: u.name, u, bookings, restaurant, reviewsBy, waits, messages, log, notes: await notesFor('user', u.id), today: svc.todayISO(),
+      stats: { confirmed: confirmed.length, upcoming: confirmed.filter((b) => b.event_date >= svc.todayISO()).length, spent: confirmed.reduce((n, b) => n + Number(b.total_amount), 0), guests: confirmed.reduce((n, b) => n + Number(b.invited), 0) },
+      isSuper: Boolean(config.superAdminEmail) && String(u.email).toLowerCase() === config.superAdminEmail,
+    });
+  });
+
+  router.post('/users/:id/reset-link', async (req, res) => {
+    const u = await db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+    if (!u) return notFound(res, 'User');
+    if (u.status !== 'active') req.flash('error', 'Reactivate the account first.');
+    else {
+      const sent = await accounts.sendReset(db, u);
+      await audit.log(db, req.user.id, 'user.reset_link', 'user', u.id, `${u.email} (${sent?.status || 'no email'})`);
+      req.flash(sent && sent.status !== 'failed' ? 'success' : 'error', sent
+        ? (sent.status === 'failed' ? `The email failed: ${sent.detail}` : `Password reset link sent to ${u.email}. It expires in 1 hour.`)
+        : 'This account has no email address we can send to.');
+    }
+    res.redirect(`/admin/users/${u.id}`);
+  });
+
+  router.get('/waitlist', async (req, res) => {
+    const rows = await db.prepare(
+      `SELECT w.*, r.name AS restaurant_name, r.status AS restaurant_status, r.city FROM waitlist w JOIN restaurants r ON r.id = w.restaurant_id
+       ORDER BY r.name, w.id DESC`
+    ).all();
+    const groups = [];
+    for (const w of rows) {
+      let g = groups.find((x) => x.id === w.restaurant_id);
+      if (!g) groups.push(g = { id: w.restaurant_id, name: w.restaurant_name, status: w.restaurant_status, city: w.city, rows: [] });
+      g.rows.push(w);
+    }
+    for (const g of groups) g.bookable = await waitlist.isBookable(db, g.id);
+    res.render('admin/waitlist', { title: 'Waitlists', groups, total: rows.length, waiting: rows.filter((w) => !w.notified_at).length });
+  });
+
+  // ---------- Bulk actions ----------
+  const idsOf = (v) => [...new Set([].concat(v || []).map((x) => Number.parseInt(x, 10)).filter(Number.isInteger))].slice(0, 100);
+
+  router.post('/reviews/bulk', async (req, res) => {
+    const ids = idsOf(req.body.ids);
+    const decision = req.body.decision === 'reject' ? 'reject' : 'approve';
+    let done = 0;
+    const failed = [];
+    for (const id of ids) {
+      try {
+        const status = await reviews.moderate(db, id, { decision, note: req.body.note });
+        await audit.log(db, req.user.id, `review.${status}`, 'review', id, `${req.body.note || ''} (bulk)`.trim());
+        done += 1;
+      } catch (err) {
+        if (!(err instanceof reviews.ReviewError)) throw err;
+        failed.push(err.message);
+      }
+    }
+    if (!ids.length) req.flash('error', 'Tick at least one review.');
+    else req.flash(failed.length ? 'error' : 'success', `${done} review${done === 1 ? '' : 's'} ${decision === 'approve' ? 'approved' : 'rejected'}.${failed.length ? ` ${failed.length} not changed: ${[...new Set(failed)].join(' ')}` : ''}`);
+    res.redirect(back(req, '/admin/reviews'));
+  });
+
+  router.post('/restaurants/bulk', async (req, res) => {
+    const ids = idsOf(req.body.ids);
+    const status = ['approved', 'rejected', 'suspended'].includes(req.body.status) ? req.body.status : null;
+    const note = String(req.body.note || '').trim().slice(0, 300);
+    if (!ids.length || !status) req.flash('error', 'Tick at least one restaurant and pick an action.');
+    else if (status !== 'approved' && !note) req.flash('error', 'Give a reason – each restaurant sees it on their dashboard.');
+    else {
+      let done = 0;
+      for (const id of ids) {
+        const r = await db.prepare('SELECT * FROM restaurants WHERE id = ?').get(id);
+        if (!r || r.status === status) continue;
+        await db.prepare('UPDATE restaurants SET status = ?, status_note = ? WHERE id = ?').run(status, status === 'approved' ? '' : note, r.id);
+        await audit.log(db, req.user.id, `restaurant.${status}`, 'restaurant', r.id, `${note} (bulk)`.trim());
+        await notifications.restaurantStatus(db, r.id, status, note);
+        done += 1;
+      }
+      req.flash('success', `${done} restaurant${done === 1 ? '' : 's'} now ${status}; owners have been emailed.`);
+    }
+    res.redirect(back(req, '/admin/restaurants'));
   });
 
   return router;
