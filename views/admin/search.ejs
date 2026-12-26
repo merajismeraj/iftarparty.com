@@ -1,0 +1,10 @@
+<%- include('_open') %>
+<div class="adm-head"><div><p class="adm-kicker">Search</p><h1><%= q ? `Results for “${q}”` : 'Search' %></h1></div></div>
+<% if (!q) { %><p class="muted">Type a booking number, a name, an email, a phone number or a restaurant in the search bar.</p>
+<% } else if (!groups.length) { %><div class="adm-card adm-empty"><p>Nothing matches “<%= q %>”.</p></div>
+<% } else { groups.forEach(g => { %>
+  <section class="adm-card"><div class="adm-card-h"><h2><%= g.label %></h2></div>
+    <ul class="feed"><% g.items.forEach(it => { %><li><a href="<%= it.href %>"><span class="feed-main"><strong><%= it.title %></strong><span class="muted small"><%= it.sub %></span></span><b>→</b></a></li><% }) %></ul>
+  </section>
+<% }) } %>
+<%- include('_close') %>

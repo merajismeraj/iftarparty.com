@@ -1,3 +1,18 @@
+    </div>
+  </div>
+  <nav class="adm-tabs" aria-label="Admin shortcuts">
+    <a href="/admin" class="<%= adminSection === 'overview' ? 'on' : '' %>"><svg class="ico"><use href="#i-sun"/></svg>Today</a>
+    <a href="/admin/inbox" class="<%= adminSection === 'inbox' ? 'on' : '' %>"><svg class="ico"><use href="#i-inbox"/></svg>Inbox<% if (Number(locals.inboxCount)) { %><b><%= inboxCount %></b><% } %></a>
+    <a href="/admin/bookings" class="<%= adminSection === 'bookings' ? 'on' : '' %>"><svg class="ico"><use href="#i-calendar"/></svg>Bookings</a>
+    <a href="/admin/search" data-cmdk-trigger><svg class="ico"><use href="#i-search"/></svg>Search</a>
+    <button type="button" data-adm-open aria-controls="adm-side"><svg class="ico"><use href="#i-menu"/></svg>More</button>
+  </nav>
+  <div class="cmdk" data-cmdk hidden role="dialog" aria-modal="true" aria-label="Search">
+    <div class="cmdk-box">
+      <div class="cmdk-in"><svg class="ico"><use href="#i-search"/></svg><input data-cmdk-input placeholder="Type a booking number, name, phone, restaurant or page…" autocomplete="off" aria-label="Search"><kbd>esc</kbd></div>
+      <div class="cmdk-list" data-cmdk-list role="listbox"></div>
+      <p class="cmdk-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> open <kbd>g</kbd> then <kbd>t</kbd>/<kbd>i</kbd>/<kbd>b</kbd>/<kbd>r</kbd> jump</p>
+    </div>
   </div>
 </div>
 <%- include('../partials/foot') %>

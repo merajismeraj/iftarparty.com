@@ -1,36 +1,77 @@
 <%- include('_open') %>
-<div class="section-head"><h1>Overview</h1>
-  <span class="pill <%= live ? 'pill-ok' : 'pill-warn' %>">Payments: <%= live ? 'Cashfree live' : 'demo mode' %></span>
-</div>
+<% const hm = (min) => { const h = Math.floor(min / 60) % 24, m = min % 60; return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+   const spark = (vals) => { const max = Math.max(1, ...vals), w = 120, h = 32, step = w / Math.max(1, vals.length - 1);
+     const pts = vals.map((v, i) => `${(i * step).toFixed(1)},${(h - 3 - (v / max) * (h - 6)).toFixed(1)}`).join(' ');
+     return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,${h} ${pts} ${w},${h}" class="spark-fill"/><polyline points="${pts}" class="spark-line"/></svg>`; };
+   const sum = (k) => trend.reduce((a, d) => a + d[k], 0);
+   const guestsTonight = tonight.reduce((a, b) => a + Number(b.guest_count), 0);
+   const hello = nowMin < 12 * 60 ? 'Good morning' : nowMin < 17 * 60 ? 'Good afternoon' : 'Good evening'; %>
 
-<div class="stats">
+<section class="tonight" data-maghrib="<%= maghribMin %>" data-now="<%= nowMin %>">
+  <div class="tonight-sky" aria-hidden="true"><span class="moon"></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="tonight-txt">
+    <p class="tonight-hi"><%= hello %>, <%= (user.name || '').split(' ')[0] %> · <%= fmt.shortDate(today) %></p>
+    <h1 class="tonight-h">
+      <span data-iftar-countdown><%= nowMin < maghribMin ? `Iftar in ${Math.floor((maghribMin - nowMin) / 60)}h ${(maghribMin - nowMin) % 60}m` : 'Iftar time has passed' %></span>
+    </h1>
+    <p class="tonight-sub">Maghrib in <%= city %> at <strong><%= hm(maghribMin) %></strong> · <%= tonight.length %> Iftar<%= tonight.length === 1 ? '' : 's' %> tonight · <%= guestsTonight %> guests expected</p>
+  </div>
+  <div class="tonight-badges">
+    <span class="adm-pill <%= live ? 'ok' : 'warn' %>">Payments: <%= live ? 'Cashfree live' : 'demo mode' %></span>
+    <% if (inboxCount) { %><a class="adm-pill hot" href="/admin/inbox"><%= inboxCount %> waiting in Inbox →</a><% } else { %><span class="adm-pill ok">Inbox clear ✓</span><% } %>
+  </div>
+</section>
+
+<section class="kpis">
   <% if (canFinance) { %>
-  <div class="stat"><span class="stat-n"><%= money.format(m.gmv) %></span><span class="muted">Gross bookings (GMV)</span></div>
-  <div class="stat stat-ok"><span class="stat-n"><%= money.format(m.fees) %></span><span class="muted">Platform revenue</span></div>
+  <a class="kpi" href="/admin/bookings?status=confirmed"><span class="kpi-l">Gross bookings (GMV)</span><span class="kpi-n"><%= money.format(m.gmv) %></span><span class="kpi-s">+<%= money.format(sum('gmv')) %> in 14 days</span><%- spark(trend.map((d) => d.gmv)) %></a>
+  <a class="kpi kpi-ok" href="/admin/payouts"><span class="kpi-l">Platform revenue</span><span class="kpi-n"><%= money.format(m.fees) %></span><span class="kpi-s">+<%= money.format(sum('fees')) %> in 14 days</span><%- spark(trend.map((d) => d.fees)) %></a>
   <% } %>
-  <div class="stat"><span class="stat-n"><%= m.confirmed %></span><span class="muted">Confirmed bookings · <%= m.upcoming %> upcoming</span></div>
-  <% if (canFinance) { %><div class="stat"><span class="stat-n"><%= money.format(m.refunded) %></span><span class="muted">Refunded</span></div><% } %>
-  <div class="stat"><span class="stat-n"><%= m.restaurants_live %></span><span class="muted">Live restaurants · <%= m.hosts %> host<%= m.hosts === 1 ? '' : 's' %></span></div>
-  <div class="stat"><span class="stat-n"><%= m.guests_yes %>/<%= m.guests_invited %></span><span class="muted">Upcoming RSVPs yes / invited</span></div>
-</div>
+  <a class="kpi" href="/admin/bookings?status=confirmed"><span class="kpi-l">Confirmed bookings</span><span class="kpi-n"><%= m.confirmed %></span><span class="kpi-s"><%= m.upcoming %> upcoming · <%= sum('bookings') %> in 14 days</span><%- spark(trend.map((d) => d.bookings)) %></a>
+  <a class="kpi" href="/admin/restaurants?status=approved"><span class="kpi-l">Live restaurants</span><span class="kpi-n"><%= m.restaurants_live %></span><span class="kpi-s"><%= m.hosts %> host<%= m.hosts === 1 ? '' : 's' %> signed up</span></a>
+  <div class="kpi"><span class="kpi-l">Upcoming RSVPs</span><span class="kpi-n"><%= m.guests_yes %><small>/<%= m.guests_invited %></small></span><span class="kpi-s">said yes / invited</span>
+    <span class="kpi-bar"><i style="width:<%= m.guests_invited ? Math.round(100 * m.guests_yes / m.guests_invited) : 0 %>%"></i></span></div>
+  <% if (canFinance) { %><a class="kpi" href="/admin/bookings?refund=pending"><span class="kpi-l">Refunded</span><span class="kpi-n"><%= money.format(m.refunded) %></span><span class="kpi-s"><%= m.refunds_pending %> processing</span></a><% } %>
+</section>
 
-<h2 class="h3">Needs attention</h2>
-<% const todo = [
-  [m.requests_open, `${m.requests_open} host request${m.requests_open === 1 ? '' : 's'} to cancel or change a booking`, '/admin/bookings?request=open'],
-  [m.restaurants_pending, `${m.restaurants_pending} restaurant${m.restaurants_pending === 1 ? '' : 's'} awaiting approval`, '/admin/restaurants?status=pending'],
-  [m.reviews_pending, `${m.reviews_pending} review${m.reviews_pending === 1 ? '' : 's'} or replies awaiting moderation`, '/admin/reviews'],
-  [canFinance && m.payouts_owed, `${money.format(m.payouts_owed)} owed to restaurants for completed Iftars`, '/admin/payouts'],
-  [canFinance && m.refunds_failed, `${m.refunds_failed} refund${m.refunds_failed === 1 ? '' : 's'} failed – retry needed`, '/admin/bookings?refund=failed'],
-  [canFinance && m.orphan_payments, `${m.orphan_payments} payment${m.orphan_payments === 1 ? '' : 's'} taken without a booking and not yet refunded`, '/admin/bookings?refund=orphan'],
-  [canFinance && m.refunds_pending, `${m.refunds_pending} refund${m.refunds_pending === 1 ? '' : 's'} processing at the bank`, '/admin/bookings?refund=pending'],
-  [m.messages_failed, `${m.messages_failed} invite${m.messages_failed === 1 ? '' : 's'} failed to deliver this week`, '/admin/messages?status=failed'],
-].filter(([n]) => n); %>
-<% if (!todo.length) { %><p class="muted">All clear. ✓</p><% } else { %>
-  <ul class="todo"><% todo.forEach(([, label, href]) => { %><li><a href="<%= href %>"><%= label %> →</a></li><% }) %></ul>
-<% } %>
+<div class="adm-grid">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Tonight’s Iftars</h2><a href="/admin/bookings?from=<%= today %>&to=<%= today %>&status=confirmed">All →</a></div>
+    <% if (!tonight.length) { %>
+      <div class="adm-empty"><span class="adm-empty-moon" aria-hidden="true"></span><p>No Iftars booked for tonight.</p></div>
+    <% } else { %>
+      <ul class="iftars"><% tonight.forEach(b => { const pct = b.guest_count ? Math.min(100, Math.round(100 * b.yes / b.guest_count)) : 0; %>
+        <li><a href="/admin/bookings/<%= b.id %>">
+          <span class="iftar-time"><%= b.arrival_time %></span>
+          <span class="iftar-main"><strong><%= b.title %></strong><span class="muted small"><%= b.venue_name %>, <%= b.restaurant_name %> · <%= b.host_name %><%= b.host_phone ? ` · ${b.host_phone}` : '' %></span>
+            <span class="kpi-bar"><i style="width:<%= pct %>%"></i></span></span>
+          <span class="iftar-n"><b><%= b.yes %></b>/<%= b.guest_count %><small>RSVP yes</small></span>
+        </a></li>
+      <% }) %></ul>
+    <% } %>
+  </section>
+
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Needs attention</h2><a href="/admin/inbox">Inbox →</a></div>
+    <% const todo = [
+      [m.requests_open, `${m.requests_open} host request${m.requests_open === 1 ? '' : 's'} to cancel or change a booking`, '/admin/inbox#requests', 'hot'],
+      [m.restaurants_pending, `${m.restaurants_pending} restaurant${m.restaurants_pending === 1 ? '' : 's'} awaiting approval`, '/admin/inbox#restaurants', 'hot'],
+      [m.reviews_pending, `${m.reviews_pending} review${m.reviews_pending === 1 ? '' : 's'} or replies awaiting moderation`, '/admin/reviews', ''],
+      [canFinance && m.payouts_owed, `${money.format(m.payouts_owed)} owed to restaurants for completed Iftars`, '/admin/payouts', ''],
+      [canFinance && m.refunds_failed, `${m.refunds_failed} refund${m.refunds_failed === 1 ? '' : 's'} failed – retry needed`, '/admin/bookings?refund=failed', 'bad'],
+      [canFinance && m.orphan_payments, `${m.orphan_payments} payment${m.orphan_payments === 1 ? '' : 's'} taken without a booking and not yet refunded`, '/admin/bookings?refund=orphan', 'bad'],
+      [canFinance && m.refunds_pending, `${m.refunds_pending} refund${m.refunds_pending === 1 ? '' : 's'} processing at the bank`, '/admin/bookings?refund=pending', ''],
+      [m.messages_failed, `${m.messages_failed} message${m.messages_failed === 1 ? '' : 's'} failed to deliver this week`, '/admin/messages?status=failed', 'bad'],
+    ].filter(([n]) => n); %>
+    <% if (!todo.length) { %><div class="adm-empty"><span class="adm-empty-check" aria-hidden="true">✓</span><p>All clear. Nothing needs you right now.</p></div><% } else { %>
+      <ul class="todo2"><% todo.forEach(([, label, href, tone]) => { %><li class="<%= tone %>"><a href="<%= href %>"><i></i><span><%= label %></span><b>→</b></a></li><% }) %></ul>
+    <% } %>
+  </section>
+</div>
 
 <% if (pending.length) { %>
-  <h2 class="h3">Awaiting approval</h2>
+<section class="adm-card">
+  <div class="adm-card-h"><h2>Awaiting approval</h2><a href="/admin/restaurants?status=pending">All →</a></div>
   <div class="table-wrap"><table>
     <thead><tr><th>Restaurant</th><th>Owner</th><th>Venues</th><th>Signed up</th><th></th></tr></thead>
     <tbody><% pending.forEach(r => { %>
@@ -47,31 +88,24 @@
       </tr>
     <% }) %></tbody>
   </table></div>
+</section>
 <% } %>
 
-<div class="two-col">
-  <div>
-    <h2 class="h3">Latest bookings</h2>
-    <div class="table-wrap"><table>
-      <tbody><% recent.forEach(b => { %>
-        <tr>
-          <td><a href="/admin/bookings/<%= b.id %>">#<%= b.id %></a></td>
-          <td><%= b.title %><br><span class="muted small"><%= b.venue_name %>, <%= b.restaurant_name %> · <%= fmt.shortDate(b.event_date) %></span></td>
-          <td><%- include('_status', { s: b.status }) %></td>
-          <td class="nowrap"><%= money.format(b.total_amount, b.currency) %></td>
-        </tr>
-      <% }) %>
-      <% if (!recent.length) { %><tr><td class="muted">No bookings yet.</td></tr><% } %></tbody>
-    </table></div>
-  </div>
-  <div>
-    <h2 class="h3">Recent admin activity</h2>
-    <div class="table-wrap"><table>
-      <tbody><% actions.forEach(a => { %>
-        <tr><td class="small nowrap"><%= a.created_at.slice(5, 16) %></td><td class="small"><strong><%= a.admin_name || 'system' %></strong> <%= a.action %><br><span class="muted"><%= a.detail %></span></td></tr>
-      <% }) %>
-      <% if (!actions.length) { %><tr><td class="muted">Nothing yet.</td></tr><% } %></tbody>
-    </table></div>
-  </div>
+<div class="adm-grid">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Latest bookings</h2><a href="/admin/bookings">All →</a></div>
+    <ul class="feed"><% recent.forEach(b => { %>
+      <li><a href="/admin/bookings/<%= b.id %>"><span class="feed-id">#<%= b.id %></span><span class="feed-main"><strong><%= b.title %></strong><span class="muted small"><%= b.venue_name %>, <%= b.restaurant_name %> · <%= fmt.shortDate(b.event_date) %></span></span>
+        <%- include('_status', { s: b.status }) %><% if (canFinance) { %><span class="feed-amt"><%= money.format(b.total_amount, b.currency) %></span><% } %></a></li>
+    <% }) %>
+    <% if (!recent.length) { %><li class="muted">No bookings yet.</li><% } %></ul>
+  </section>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Recent admin activity</h2><a href="/admin/audit">Audit log →</a></div>
+    <ul class="feed"><% actions.forEach(a => { %>
+      <li><span class="adm-avatar sm" aria-hidden="true"><%= (a.admin_name || 's').charAt(0).toUpperCase() %></span><span class="feed-main"><span class="small"><strong><%= a.admin_name || 'system' %></strong> <%= a.action %></span><span class="muted small"><%= a.detail %></span></span><span class="muted small nowrap"><%= a.created_at.slice(5, 16) %></span></li>
+    <% }) %>
+    <% if (!actions.length) { %><li class="muted">Nothing yet.</li><% } %></ul>
+  </section>
 </div>
 <%- include('_close') %>
