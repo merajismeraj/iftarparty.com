@@ -1,0 +1,57 @@
+<%- include('_open') %>
+<% const m = (v) => money.format(v); %>
+<div class="adm-head no-print">
+  <div><p class="adm-kicker">Money</p><h1>Statements</h1><p class="muted">What each restaurant earned from Iftars held in <%= monthName %>.</p></div>
+  <div class="seg">
+    <a class="btn btn-small btn-ghost" href="?month=<%= prev %><%= data ? `&restaurant=${data.r.id}` : '' %>" aria-label="Previous month">‹</a>
+    <span class="seg-label"><%= monthName %></span>
+    <a class="btn btn-small btn-ghost" href="?month=<%= next %><%= data ? `&restaurant=${data.r.id}` : '' %>" aria-label="Next month">›</a>
+  </div>
+</div>
+
+<% if (!data) { %>
+  <section class="adm-card">
+    <% if (!restaurants.length) { %><div class="adm-empty"><span class="adm-empty-moon" aria-hidden="true"></span><p>No Iftars were held in <%= monthName %>.</p></div><% } else { %>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Restaurant</th><th>Iftars</th><th>Their share</th><th>Still due</th><th></th></tr></thead>
+      <tbody><% restaurants.forEach(r => { %>
+        <tr><td><strong><%= r.name %></strong><br><span class="muted small"><%= r.city %></span></td><td><%= r.bookings %></td><td class="nowrap"><%= m(r.share) %></td>
+          <td class="nowrap"><%= Number(r.due) ? m(r.due) : '✓ paid' %></td>
+          <td><a class="btn btn-small btn-ghost" href="?month=<%= month %>&restaurant=<%= r.id %>">Open statement</a></td></tr>
+      <% }) %></tbody>
+    </table></div><% } %>
+  </section>
+<% } else { const { r, rows, t } = data; %>
+  <p class="crumbs no-print"><a href="/admin/statements?month=<%= month %>">All restaurants</a> › <%= r.name %></p>
+  <article class="statement adm-card">
+    <header class="st-head">
+      <div><span class="brand brand-mark">iftarparty.com</span><p class="small muted">Operated by <%= legal.name %><br><%= legal.address %></p></div>
+      <div class="st-to"><p class="adm-kicker">Statement · <%= monthName %></p><h2><%= r.name %></h2><p class="small muted"><%= [r.area, r.city].filter(Boolean).join(', ') %><br><%= r.owner_name %> · <%= r.owner_email %></p></div>
+    </header>
+    <div class="st-sum">
+      <div><span>Iftars</span><strong><%= t.bookings %></strong></div>
+      <div><span>Guests</span><strong><%= t.guests %></strong></div>
+      <div><span>Paid by hosts</span><strong><%= m(t.gross) %></strong></div>
+      <div><span>Service fee</span><strong><%= m(t.fees) %></strong></div>
+      <div class="hi"><span>Restaurant share</span><strong><%= m(t.share) %></strong></div>
+      <div><span>Still due</span><strong><%= m(t.due) %></strong></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Booking</th><th>Guests</th><th>Paid</th><th>Fee</th><th>Share</th><th>Payout</th></tr></thead>
+      <tbody><% rows.forEach(b => { %>
+        <tr><td class="nowrap"><%= fmt.shortDate(b.event_date) %></td><td><a href="/admin/bookings/<%= b.id %>">#<%= b.id %></a> <%= b.title %><br><span class="muted small"><%= b.venue_name %></span></td>
+          <td><%= b.guest_count %></td><td class="nowrap"><%= m(b.total_amount) %></td><td class="nowrap"><%= m(b.platform_fee) %></td><td class="nowrap"><strong><%= m(b.total_amount - b.platform_fee) %></strong></td>
+          <td><%- include('_status', { s: b.payout_status }) %><%= b.payout_ref ? ` ${b.payout_ref}` : '' %></td></tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="7" class="muted">No Iftars held this month.</td></tr><% } %></tbody>
+    </table></div>
+    <p class="small muted">The service fee is IftarParty’s; coupons are taken off it, never off the restaurant’s share.</p>
+  </article>
+  <div class="btn-row no-print">
+    <button class="btn btn-small btn-ghost" data-print>Print / save as PDF</button>
+    <a class="btn btn-small btn-ghost" href="/admin/statements.csv?restaurant=<%= r.id %>&month=<%= month %>">Download CSV</a>
+    <form method="post" action="/admin/statements/send" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="restaurant" value="<%= r.id %>"><input type="hidden" name="month" value="<%= month %>">
+      <button class="btn btn-small" data-confirm="Email this statement to <%= r.owner_email %>?">Email to restaurant</button></form>
+  </div>
+<% } %>
+<%- include('_close') %>

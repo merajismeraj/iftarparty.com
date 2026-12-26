@@ -921,3 +921,10 @@ th { background: #f0f7f7; }
 .rail { scroll-padding-inline: max(var(--gutter), calc((100vw - 1180px) / 2)); }
 
 }
+
+/* Coupons on checkout */
+.coupon-box { margin: 12px 0; }
+.coupon-box summary { cursor: pointer; font-weight: 600; color: var(--brand-teal, #13959d); }
+.coupon-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.coupon-row input[name=code] { flex: 1; min-width: 140px; text-transform: uppercase; }
+.quote .discount span:last-child { color: #0f7a4c; font-weight: 700; }

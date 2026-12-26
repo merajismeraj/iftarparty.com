@@ -1,8 +1,14 @@
 'use strict';
 const config = require('../config');
 
-/** Payouts, revenue, bank details, refunds, exports and backups: the super admin only. */
+/** Payouts, revenue, bank details, refunds, exports and backups: the super admin and finance admins. */
 function canFinance(user) {
+  if (!user || user.role !== 'admin') return false;
+  return !config.superAdminEmail || String(user.email || '').toLowerCase() === config.superAdminEmail || user.admin_role === 'finance';
+}
+
+/** The super admin (or every admin when no super admin is configured): may change admin roles. */
+function isSuperAdmin(user) {
   if (!user || user.role !== 'admin') return false;
   return !config.superAdminEmail || String(user.email || '').toLowerCase() === config.superAdminEmail;
 }
@@ -12,7 +18,7 @@ function loadUser(db) {
   return async (req, res, next) => {
     const id = req.session?.userId;
     if (id) {
-      req.user = await db.prepare(`SELECT id, name, email, phone, role, email_verified_at FROM users WHERE id = ? AND status = 'active'`).get(id) || null;
+      req.user = await db.prepare(`SELECT id, name, email, phone, role, admin_role, email_verified_at FROM users WHERE id = ? AND status = 'active'`).get(id) || null;
       if (!req.user) req.session.userId = null; // deleted or suspended: sign out everywhere
       else if (req.user.role === 'restaurant') {
         req.restaurant = await db.prepare('SELECT * FROM restaurants WHERE owner_id = ?').get(req.user.id) || null;
@@ -76,7 +82,7 @@ function requireAuth(role) {
 /** Gate a route on finance access (super admin). */
 function requireFinance(req, res, next) {
   if (canFinance(req.user)) return next();
-  return res.status(403).render('error', { title: 'Not allowed', message: 'Payouts and financial data are limited to the super admin.' });
+  return res.status(403).render('error', { title: 'Not allowed', message: 'Payouts and financial data are limited to the super admin and finance admins.' });
 }
 
-module.exports = { loadUser, requireAuth, requireProfile, canFinance, requireFinance };
+module.exports = { loadUser, requireAuth, requireProfile, canFinance, isSuperAdmin, requireFinance };

@@ -21,7 +21,7 @@
   <tbody><% rows.forEach(u => { %>
     <tr>
       <td><a href="/admin/users/<%= u.id %>"><strong><%= u.name %></strong></a><br><span class="muted small"><%= u.email %> · <%= u.phone || '—' %></span></td>
-      <td><%= u.role %><% if (u.restaurant_id) { %> · <a class="small" href="/admin/restaurants/<%= u.restaurant_id %>">restaurant</a><% } %></td>
+      <td><%= u.role === 'admin' ? `${(ADMIN_ROLES[u.admin_role] || ADMIN_ROLES.ops).label} admin` : u.role %><% if (u.restaurant_id) { %> · <a class="small" href="/admin/restaurants/<%= u.restaurant_id %>">restaurant</a><% } %></td>
       <td><%- include('_status', { s: u.status }) %></td>
       <td><% if (u.role === 'host') { %><a href="/admin/bookings?q=<%= encodeURIComponent(u.email) %>"><%= u.bookings %></a><% } else { %>—<% } %></td>
       <td class="small"><%= u.created_at.slice(0, 10) %></td>

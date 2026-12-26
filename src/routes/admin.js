@@ -2,7 +2,7 @@
 const express = require('express');
 const config = require('../config');
 const { transaction } = require('../db');
-const { requireAuth, requireFinance, canFinance } = require('../middleware/auth');
+const { requireAuth, requireFinance, canFinance, isSuperAdmin } = require('../middleware/auth');
 const svc = require('../services/bookings');
 const checkout = require('../services/checkout');
 const payments = require('../services/payments');
@@ -16,9 +16,18 @@ const waitlist = require('../services/waitlist');
 const sunset = require('../services/sunset');
 const notifications = require('../services/notifications');
 const accounts = require('../services/accounts');
+const coupons = require('../services/coupons');
 const { normalizeEmail, normalizePhone } = require('../services/guestlist');
 
 const PAGE_SIZE = 25;
+/** Admin roles. The super admin (SUPER_ADMIN_EMAIL) always has full access and sets the others. */
+const ADMIN_ROLES = {
+  ops: { label: 'Operations', blurb: 'Runs bookings, restaurants, reviews and people. No money pages.' },
+  support: { label: 'Support', blurb: 'Sees everything except money. Can reply to host requests, resend invites and write notes – nothing else.' },
+  finance: { label: 'Finance', blurb: 'Operations plus payouts, statements, refunds, coupons and revenue.' },
+};
+// What a Support admin may still do.
+const SUPPORT_POSTS = [/^\/notes$/, /^\/notes\/\d+\/delete$/, /^\/requests\/\d+\/resolve$/, /^\/guests\/\d+\/resend$/];
 const RESTAURANT_STATUSES = ['unclaimed', 'pending', 'approved', 'rejected', 'suspended'];
 const BOOKING_STATUSES = ['confirmed', 'pending_payment', 'cancelled', 'expired'];
 const MESSAGE_KINDS = ['invite', 'cancellation', 'reminder', 'confirmation', 'new_booking', 'restaurant_status', 'request', 'payout', 'account', 'review', 'waitlist', 'alert'];
@@ -67,6 +76,17 @@ module.exports = (db) => {
     // The admin is its own app: no public header or footer, its own stylesheet and script.
     res.locals.bare = true;
     res.locals.adminApp = true;
+    res.locals.ADMIN_ROLES = ADMIN_ROLES;
+    res.locals.isSuperAdmin = isSuperAdmin(req.user);
+    const theSuper = Boolean(config.superAdminEmail) && String(req.user.email).toLowerCase() === config.superAdminEmail;
+    res.locals.adminRoleLabel = theSuper || !config.superAdminEmail ? 'Super admin' : (ADMIN_ROLES[req.user.admin_role] || ADMIN_ROLES.ops).label;
+    // Support admins look but don't touch (beyond replies, invites and notes).
+    if (req.method === 'POST' && req.user.admin_role === 'support' && !theSuper && !SUPPORT_POSTS.some((r) => r.test(req.path))) {
+      req.flash('error', 'Your admin role (Support) can see this but not change it. Ask the super admin.');
+      let to = '/admin';
+      try { const ref = new URL(req.get('referer') || ''); if (ref.pathname.startsWith('/admin')) to = `${ref.pathname}${ref.search}`; } catch { /* keep /admin */ }
+      return res.redirect(303, to);
+    }
     next();
   });
 
@@ -648,7 +668,7 @@ module.exports = (db) => {
     const base = `FROM users u WHERE ${where.join(' AND ')}`;
     const total = (await db.prepare(`SELECT COUNT(*) n ${base}`).get(...params)).n;
     const rows = await db.prepare(
-      `SELECT u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at,
+      `SELECT u.id, u.name, u.email, u.phone, u.role, u.admin_role, u.status, u.created_at,
               (SELECT COUNT(*) FROM bookings b WHERE b.host_id = u.id AND b.status = 'confirmed') AS bookings,
               (SELECT id FROM restaurants r WHERE r.owner_id = u.id) AS restaurant_id
        ${base} ORDER BY u.id DESC LIMIT ? OFFSET ?`
@@ -1168,6 +1188,232 @@ module.exports = (db) => {
       req.flash('success', `${done} restaurant${done === 1 ? '' : 's'} now ${status}; owners have been emailed.`);
     }
     res.redirect(back(req, '/admin/restaurants'));
+  });
+
+
+  // ---------- Analytics ----------
+  const RANGES = { '30d': { days: 30, unit: 'day', label: 'Last 30 days' }, '90d': { days: 91, unit: 'week', label: 'Last 13 weeks' }, '12m': { days: 365, unit: 'month', label: 'Last 12 months' } };
+  const istDay = (iso) => new Date(Date.parse(iso) + 330 * 60_000).toISOString().slice(0, 10);
+  /** The bucket a YYYY-MM-DD day falls in: itself, the Monday of its week, or its month. */
+  function bucketOf(day, unit) {
+    if (unit === 'month') return day.slice(0, 7);
+    if (unit === 'week') return svc.addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+    return day;
+  }
+
+  router.get('/analytics', async (req, res) => {
+    const key = RANGES[req.query.range] ? req.query.range : '30d';
+    const range = RANGES[key];
+    const today = svc.todayISO();
+    const since = svc.addDays(today, -(range.days - 1));
+    const sinceTs = new Date(Date.parse(`${since}T00:00:00Z`) - 330 * 60_000).toISOString();
+    const finance = canFinance(req.user);
+
+    // Buckets, oldest first, so empty periods still show as zero.
+    const buckets = [];
+    for (let d = since; d <= today; d = svc.addDays(d, 1)) {
+      const k = bucketOf(d, range.unit);
+      if (!buckets.length || buckets[buckets.length - 1].key !== k) buckets.push({ key: k, bookings: 0, gmv: 0, fees: 0, discounts: 0 });
+    }
+    const at = new Map(buckets.map((b) => [b.key, b]));
+    const paid = await db.prepare(
+      `SELECT b.paid_at, b.total_amount, b.platform_fee, b.discount_amount FROM bookings b
+       WHERE b.paid_at IS NOT NULL AND b.paid_at >= ? AND b.status = 'confirmed'`
+    ).all(sinceTs);
+    for (const p of paid) {
+      const bk = at.get(bucketOf(istDay(p.paid_at), range.unit));
+      if (!bk) continue;
+      bk.bookings += 1;
+      bk.gmv += Number(p.total_amount);
+      bk.fees += Number(p.platform_fee);
+      bk.discounts += Number(p.discount_amount);
+    }
+    const label = (k) => (range.unit === 'month'
+      ? new Date(`${k}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })
+      : new Date(`${k}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }));
+    for (const b of buckets) b.label = label(b.key);
+
+    const totals = buckets.reduce((t, b) => ({ bookings: t.bookings + b.bookings, gmv: t.gmv + b.gmv, fees: t.fees + b.fees, discounts: t.discounts + b.discounts }), { bookings: 0, gmv: 0, fees: 0, discounts: 0 });
+
+    // Funnel over holds placed in the range.
+    const f = num(await db.prepare(
+      `SELECT COUNT(*) AS held,
+              COUNT(*) FILTER (WHERE b.paid_at IS NOT NULL) AS paid,
+              COUNT(*) FILTER (WHERE b.status = 'confirmed' AND (SELECT COUNT(*) FROM guests g WHERE g.booking_id = b.id) > 0) AS invited,
+              COUNT(*) FILTER (WHERE b.status = 'confirmed' AND b.event_date < ?) AS hosted,
+              COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM reviews rv WHERE rv.booking_id = b.id)) AS reviewed,
+              COUNT(*) FILTER (WHERE b.status = 'cancelled' AND b.paid_at IS NOT NULL) AS cancelled_paid,
+              COUNT(*) FILTER (WHERE b.status = 'expired') AS expired
+       FROM bookings b WHERE b.created_at >= ?`
+    ).get(today, sinceTs));
+    const funnel = [
+      ['Held a venue', f.held, 'Started a booking'],
+      ['Paid', f.paid, 'Completed payment'],
+      ['Hosted', f.hosted, 'The Iftar has taken place'],
+      ['Reviewed', f.reviewed, 'Left a review'],
+    ];
+
+    const confirmedIn = `b.status = 'confirmed' AND b.paid_at >= ?`;
+    const topRestaurants = await db.prepare(
+      `SELECT r.id, r.name, r.city, COUNT(*) AS bookings, SUM(b.total_amount) AS gmv, SUM(b.guest_count) AS guests
+       FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN restaurants r ON r.id = v.restaurant_id
+       WHERE ${confirmedIn} GROUP BY r.id ORDER BY ${finance ? 'gmv' : 'bookings'} DESC, bookings DESC LIMIT 8`
+    ).all(sinceTs);
+    const byCity = await db.prepare(
+      `SELECT r.city, COUNT(*) AS bookings, SUM(b.total_amount) AS gmv FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN restaurants r ON r.id = v.restaurant_id
+       WHERE ${confirmedIn} GROUP BY r.city ORDER BY bookings DESC LIMIT 8`
+    ).all(sinceTs);
+    const bySession = await db.prepare(
+      `SELECT b.session, COUNT(*) AS bookings FROM bookings b WHERE ${confirmedIn} GROUP BY b.session ORDER BY bookings DESC`
+    ).all(sinceTs);
+    const facts = num(await db.prepare(
+      `SELECT COALESCE(AVG(b.guest_count), 0) AS avg_guests, COALESCE(AVG(b.total_amount), 0) AS avg_value,
+              COALESCE(AVG(to_date(b.event_date, 'YYYY-MM-DD') - to_date(substr(b.paid_at, 1, 10), 'YYYY-MM-DD')), 0) AS lead_days,
+              COUNT(DISTINCT b.host_id) AS hosts
+       FROM bookings b WHERE ${confirmedIn}`
+    ).get(sinceTs));
+    facts.repeat = Number((await db.prepare(
+      `SELECT COUNT(*) n FROM (SELECT host_id FROM bookings WHERE status = 'confirmed' GROUP BY host_id HAVING COUNT(*) > 1) x`
+    ).get()).n);
+    facts.cancelRate = f.paid ? Math.round((100 * f.cancelled_paid) / f.paid) : 0;
+    facts.expired = f.expired;
+    facts.invited = f.invited;
+    facts.confirmedHeld = Number((await db.prepare(`SELECT COUNT(*) n FROM bookings WHERE status = 'confirmed' AND created_at >= ?`).get(sinceTs)).n);
+
+    res.render('admin/analytics', {
+      title: 'Analytics', key, range, ranges: RANGES, buckets, totals, funnel, topRestaurants, byCity, bySession, facts, finance,
+    });
+  });
+
+  // ---------- Statements ----------
+  async function statementData(restaurantId, month) {
+    const r = await db.prepare(
+      `SELECT r.*, u.name AS owner_name, u.email AS owner_email FROM restaurants r JOIN users u ON u.id = r.owner_id WHERE r.id = ?`
+    ).get(restaurantId);
+    if (!r) return null;
+    const rows = await db.prepare(
+      `SELECT b.id, b.title, b.event_date, b.session, b.guest_count, b.total_amount, b.platform_fee, b.discount_amount, b.currency,
+              b.payout_status, b.payout_ref, b.payout_at, v.name AS venue_name, u.name AS host_name
+       FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN users u ON u.id = b.host_id
+       WHERE v.restaurant_id = ? AND b.status = 'confirmed' AND substr(b.event_date, 1, 7) = ?
+       ORDER BY b.event_date, b.id`
+    ).all(r.id, month);
+    const t = rows.reduce((a, b) => ({
+      bookings: a.bookings + 1, guests: a.guests + Number(b.guest_count), gross: a.gross + Number(b.total_amount),
+      fees: a.fees + Number(b.platform_fee), share: a.share + Number(b.total_amount) - Number(b.platform_fee),
+      paid: a.paid + (b.payout_status === 'paid' ? Number(b.total_amount) - Number(b.platform_fee) : 0),
+    }), { bookings: 0, guests: 0, gross: 0, fees: 0, share: 0, paid: 0 });
+    t.due = t.share - t.paid;
+    return { r, rows, t };
+  }
+  const monthOf = (q) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(q || '') ? q : svc.todayISO().slice(0, 7));
+  const monthLabel = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  router.get('/statements', requireFinance, async (req, res) => {
+    const month = monthOf(req.query.month);
+    const restaurants = await db.prepare(
+      `SELECT r.id, r.name, r.city, COUNT(b.id) AS bookings, COALESCE(SUM(b.total_amount - b.platform_fee), 0) AS share,
+              COALESCE(SUM(CASE WHEN b.payout_status = 'unpaid' THEN b.total_amount - b.platform_fee ELSE 0 END), 0) AS due
+       FROM restaurants r JOIN venues v ON v.restaurant_id = r.id
+       JOIN bookings b ON b.venue_id = v.id AND b.status = 'confirmed' AND substr(b.event_date, 1, 7) = ?
+       GROUP BY r.id ORDER BY share DESC`
+    ).all(month);
+    const id = /^\d+$/.test(req.query.restaurant || '') ? Number(req.query.restaurant) : null;
+    const data = id ? await statementData(id, month) : null;
+    if (id && !data) return notFound(res, 'Restaurant');
+    res.render('admin/statements', {
+      title: 'Statements', month, monthName: monthLabel(month), restaurants, data,
+      prev: svc.addDays(`${month}-01`, -1).slice(0, 7), next: svc.addDays(`${month}-01`, 32).slice(0, 7),
+    });
+  });
+
+  router.get('/statements.csv', requireFinance, async (req, res) => {
+    const month = monthOf(req.query.month);
+    const data = await statementData(Number(req.query.restaurant), month);
+    if (!data) return notFound(res, 'Restaurant');
+    const cols = ['booking', 'event_date', 'venue', 'host', 'guests', 'total_paid', 'service_fee', 'restaurant_share', 'payout_status', 'payout_ref'];
+    const lines = [cols.join(',')].concat(data.rows.map((b) => [
+      b.id, b.event_date, b.venue_name, b.host_name, b.guest_count, money.toMajor(b.total_amount).toFixed(2), money.toMajor(b.platform_fee).toFixed(2),
+      money.toMajor(b.total_amount - b.platform_fee).toFixed(2), b.payout_status, b.payout_ref || '',
+    ].map(csvCell).join(',')));
+    const slug = data.r.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    res.type('text/csv').attachment(`statement-${slug}-${month}.csv`).send(`${lines.join('\n')}\n`);
+  });
+
+  router.post('/statements/send', requireFinance, async (req, res) => {
+    const month = monthOf(req.body.month);
+    const data = await statementData(Number(req.body.restaurant), month);
+    if (!data) return notFound(res, 'Restaurant');
+    const fmtM = (v) => money.format(v);
+    const sent = await notifications.email(db, {
+      to: data.r.owner_email, kind: 'payout', subject: `Your IftarParty statement – ${monthLabel(month)}`,
+      eyebrow: 'Monthly statement', heading: `${data.r.name} · ${monthLabel(month)}`,
+      paragraphs: [`Assalamu Alaikum ${String(data.r.owner_name).split(/\s+/)[0]}, here is your summary of Iftars hosted through IftarParty in ${monthLabel(month)}.`],
+      rows: [
+        ['Iftars', String(data.t.bookings)], ['Guests', String(data.t.guests)],
+        ['Total paid by hosts', fmtM(data.t.gross)], ['IftarParty service fee', fmtM(data.t.fees)],
+        ['Your share', fmtM(data.t.share), true], ['Paid out', fmtM(data.t.paid)], ['Still due', fmtM(data.t.due)],
+      ],
+      button: { label: 'See payouts', url: `${config.baseUrl}/restaurant/payouts` },
+    });
+    await audit.log(db, req.user.id, 'payout.statement_sent', 'restaurant', data.r.id, `${month} to ${data.r.owner_email} (${sent.status})`);
+    req.flash(sent.status === 'failed' ? 'error' : 'success', sent.status === 'failed' ? `The email failed: ${sent.detail}` : `Statement for ${monthLabel(month)} emailed to ${data.r.owner_email}.`);
+    res.redirect(`/admin/statements?restaurant=${data.r.id}&month=${month}`);
+  });
+
+  // ---------- Coupons ----------
+  router.get('/coupons', requireFinance, async (req, res) => {
+    const rows = await db.prepare(
+      `SELECT c.*, u.name AS created_by_name,
+              (SELECT COUNT(*) FROM bookings b WHERE b.coupon_id = c.id AND b.status = 'confirmed') AS uses,
+              (SELECT COALESCE(SUM(b.discount_amount), 0) FROM bookings b WHERE b.coupon_id = c.id AND b.status = 'confirmed') AS given,
+              (SELECT COALESCE(SUM(b.total_amount), 0) FROM bookings b WHERE b.coupon_id = c.id AND b.status = 'confirmed') AS gmv
+       FROM coupons c LEFT JOIN users u ON u.id = c.created_by ORDER BY c.active DESC, c.id DESC`
+    ).all();
+    res.render('admin/coupons', { title: 'Coupons', rows, today: svc.todayISO(), form: req.session.couponForm || {} });
+    req.session.couponForm = null;
+  });
+
+  router.post('/coupons', requireFinance, async (req, res) => {
+    try {
+      const c = coupons.parseForm(req.body, money.toMinor);
+      if (await db.prepare('SELECT 1 FROM coupons WHERE code = ?').get(c.code)) throw new coupons.CouponError(`${c.code} already exists.`);
+      const id = Number((await db.prepare(
+        `INSERT INTO coupons (code, kind, value, starts_on, ends_on, max_uses, min_total, once_per_host, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(c.code, c.kind, c.value, c.starts_on, c.ends_on, c.max_uses, c.min_total, c.once_per_host, c.note, req.user.id)).lastInsertRowid);
+      await audit.log(db, req.user.id, 'coupon.create', 'coupon', id, `${c.code}: ${c.kind === 'percent' ? `${c.value}%` : money.format(c.value)} off the service fee`);
+      req.flash('success', `${c.code} is live. Hosts enter it at checkout.`);
+    } catch (err) {
+      if (!(err instanceof coupons.CouponError)) throw err;
+      req.session.couponForm = { ...req.body, _csrf: undefined };
+      req.flash('error', err.message);
+    }
+    res.redirect('/admin/coupons');
+  });
+
+  router.post('/coupons/:id/toggle', requireFinance, async (req, res) => {
+    const c = await db.prepare('SELECT * FROM coupons WHERE id = ?').get(req.params.id);
+    if (!c) return notFound(res, 'Coupon');
+    await db.prepare('UPDATE coupons SET active = ? WHERE id = ?').run(c.active ? 0 : 1, c.id);
+    await audit.log(db, req.user.id, c.active ? 'coupon.pause' : 'coupon.resume', 'coupon', c.id, c.code);
+    req.flash('success', `${c.code} ${c.active ? 'paused – it no longer works at checkout' : 'is live again'}.`);
+    res.redirect('/admin/coupons');
+  });
+
+  // ---------- Roles ----------
+  router.post('/users/:id/role', async (req, res) => {
+    const u = await db.prepare(`SELECT * FROM users WHERE id = ? AND role = 'admin'`).get(req.params.id);
+    if (!u) return notFound(res, 'Admin');
+    const role = ADMIN_ROLES[req.body.admin_role] ? req.body.admin_role : null;
+    if (!isSuperAdmin(req.user)) req.flash('error', 'Only the super admin can change admin roles.');
+    else if (!role) req.flash('error', 'Pick a role.');
+    else if (u.id === req.user.id) req.flash('error', 'You can’t change your own role.');
+    else {
+      await db.prepare('UPDATE users SET admin_role = ? WHERE id = ?').run(role, u.id);
+      await audit.log(db, req.user.id, 'admin.role', 'user', u.id, `${u.email}: ${u.admin_role} → ${role}`);
+      req.flash('success', `${u.name} is now ${ADMIN_ROLES[role].label}.`);
+    }
+    res.redirect(back(req, `/admin/users/${u.id}`));
   });
 
   return router;

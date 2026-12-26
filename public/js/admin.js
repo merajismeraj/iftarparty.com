@@ -162,4 +162,7 @@
     if (all) all.addEventListener('change', () => { boxes().forEach((b) => { b.checked = all.checked; }); sync(); });
     sync();
   });
+
+  // Print a statement (inline onclick handlers are blocked by the CSP).
+  $$('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
 })();

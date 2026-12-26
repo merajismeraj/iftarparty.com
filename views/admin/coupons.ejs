@@ -1,0 +1,49 @@
+<%- include('_open') %>
+<% const m = (v) => money.format(v); const f = form || {}; %>
+<div class="adm-head"><div><p class="adm-kicker">Money</p><h1>Coupons</h1>
+  <p class="muted">A coupon takes money off IftarParty’s service fee only, so restaurants always get their full share. Hosts enter the code on the checkout page.</p></div></div>
+
+<div class="adm-grid g-side">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>All coupons</h2><span class="muted small"><%= rows.filter(c => c.active).length %> live</span></div>
+    <% if (!rows.length) { %><div class="adm-empty"><span class="adm-empty-moon" aria-hidden="true"></span><p>No coupons yet. Create one to run a Ramadan offer.</p></div><% } %>
+    <ul class="coupon-list"><% rows.forEach(c => { const expired = c.ends_on && c.ends_on < today; const full = c.max_uses && c.uses >= c.max_uses; %>
+      <li class="coupon <%= c.active && !expired && !full ? 'live' : 'off' %>">
+        <div class="coupon-code"><code><%= c.code %></code><span class="coupon-off"><%= c.kind === 'percent' ? `${c.value}% off` : `${m(c.value)} off` %> the service fee</span></div>
+        <div class="coupon-meta small muted">
+          <%= c.starts_on || c.ends_on ? `${c.starts_on ? `from ${c.starts_on}` : ''} ${c.ends_on ? `until ${c.ends_on}` : ''}`.trim() : 'No end date' %>
+          · <%= c.max_uses ? `${c.uses}/${c.max_uses} used` : `${c.uses} used` %><%= c.min_total ? ` · min ${m(c.min_total)}` : '' %><%= c.once_per_host ? ' · once per host' : '' %>
+          <% if (c.note) { %><br><%= c.note %><% } %>
+        </div>
+        <div class="coupon-stats"><span><strong><%= m(c.given) %></strong> given</span><span><strong><%= m(c.gmv) %></strong> bookings</span></div>
+        <div class="coupon-state">
+          <span class="cp-state <%= c.active && !expired && !full ? 'ok' : 'warn' %>"><%= !c.active ? 'Paused' : expired ? 'Expired' : full ? 'Used up' : 'Live' %></span>
+          <form method="post" action="/admin/coupons/<%= c.id %>/toggle" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-ghost"><%= c.active ? 'Pause' : 'Resume' %></button></form>
+        </div>
+      </li>
+    <% }) %></ul>
+  </section>
+
+  <form class="adm-card form-card coupon-form" method="post" action="/admin/coupons">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="adm-card-h"><h2>New coupon</h2></div>
+    <label class="field"><span>Code</span><input name="code" required maxlength="24" pattern="[A-Za-z0-9_\-]{3,24}" placeholder="RAMADAN10" value="<%= f.code || '' %>" autocomplete="off"></label>
+    <div class="row-2">
+      <label class="field"><span>Type</span><select name="kind"><option value="percent" <%= f.kind !== 'fixed' ? 'selected' : '' %>>% of service fee</option><option value="fixed" <%= f.kind === 'fixed' ? 'selected' : '' %>>Fixed amount (₹)</option></select></label>
+      <label class="field"><span>Value</span><input name="value" type="number" min="1" step="any" required placeholder="50" value="<%= f.value || '' %>"></label>
+    </div>
+    <div class="row-2">
+      <label class="field"><span>Starts <span class="muted">(optional)</span></span><input type="date" name="starts_on" value="<%= f.starts_on || '' %>"></label>
+      <label class="field"><span>Ends <span class="muted">(optional)</span></span><input type="date" name="ends_on" value="<%= f.ends_on || '' %>"></label>
+    </div>
+    <div class="row-2">
+      <label class="field"><span>Max uses <span class="muted">(optional)</span></span><input type="number" name="max_uses" min="1" value="<%= f.max_uses || '' %>"></label>
+      <label class="field"><span>Min booking ₹ <span class="muted">(optional)</span></span><input type="number" name="min_total" min="0" step="any" value="<%= f.min_total || '' %>"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="once_per_host" <%= f.once_per_host ? 'checked' : '' %>> Once per host</label>
+    <label class="field"><span>Note for the team <span class="muted">(optional)</span></span><input name="note" maxlength="200" placeholder="Instagram campaign, week 1" value="<%= f.note || '' %>"></label>
+    <p class="small muted">The discount is capped at the booking’s service fee: 100% makes the service fee free.</p>
+    <button class="btn">Create coupon</button>
+  </form>
+</div>
+<%- include('_close') %>
