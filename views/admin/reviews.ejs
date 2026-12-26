@@ -8,12 +8,15 @@
   <input name="q" placeholder="Restaurant, host email or text" value="<%= q.q || '' %>">
   <button class="btn btn-small">Filter</button>
 </form>
-<% if (!rows.length) { %><p class="muted">Nothing to moderate. ✓</p><% } %>
+<% if (!rows.length) { %><p class="muted">Nothing to moderate. ✓</p><% } else { %>
+<label class="check bulk-all"><input type="checkbox" data-bulk-all="bulk-reviews"> Select all on this page</label>
+<% } %>
 <div class="mod-list">
   <% rows.forEach(r => { const backTo = `/admin/reviews?status=${q.status}`; %>
     <div class="card form-card mod-card">
       <div class="mod-head">
         <div>
+          <label class="bulk-tick" title="Select"><input type="checkbox" name="ids" value="<%= r.id %>" form="bulk-reviews" aria-label="Select review <%= r.id %>"></label>
           <%- include('../partials/stars', { value: r.rating }) %> <strong><%= r.title %></strong> <%- include('_status', { s: r.status }) %>
           <p class="small muted"><a href="/admin/restaurants/<%= r.restaurant_id %>"><%= r.restaurant_name %></a> · <%= r.venue_name %> ·
             <a href="/admin/bookings/<%= r.booking_id %>">booking #<%= r.booking_id %></a> (<%= r.event_date %>) · by <%= r.host_name %> &lt;<%= r.host_email %>&gt; · <%= r.host_reviews %> review<%= r.host_reviews === 1 ? '' : 's' %> total · updated <%= r.updated_at %></p>
@@ -59,5 +62,12 @@
     </div>
   <% }) %>
 </div>
+<form id="bulk-reviews" class="bulk-bar" method="post" action="/admin/reviews/bulk" data-bulk>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="/admin/reviews?status=<%= q.status %>">
+  <strong><span data-bulk-count>0</span> selected</strong>
+  <button class="btn btn-small" name="decision" value="approve">Approve all</button>
+  <input name="note" maxlength="300" placeholder="Reason, to reject">
+  <button class="btn btn-small btn-ghost" name="decision" value="reject">Reject all</button>
+</form>
 <%- include('_pager') %>
 <%- include('_close') %>

@@ -128,7 +128,7 @@
   $$('[data-cmdk-trigger]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); open(); }));
 
   // ⌘K / Ctrl+K anywhere, "/" when not typing; "g" then a letter jumps to a page.
-  const jumps = { t: '/admin', i: '/admin/inbox', b: '/admin/bookings', r: '/admin/restaurants', u: '/admin/users', m: '/admin/messages', s: '/admin/settings' };
+  const jumps = { t: '/admin', i: '/admin/inbox', b: '/admin/bookings', c: '/admin/calendar', w: '/admin/waitlist', a: '/admin/audit', r: '/admin/restaurants', u: '/admin/users', m: '/admin/messages', s: '/admin/settings' };
   let g = 0;
   document.addEventListener('keydown', (e) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
@@ -139,5 +139,27 @@
     if (e.key === 'g') { g = Date.now(); return; }
     if (g && Date.now() - g < 1200 && jumps[e.key]) { window.location.href = jumps[e.key]; }
     g = 0;
+  });
+
+  // Bar widths and flex shares come from data attributes (the CSP blocks inline style attributes).
+  $$('[data-w]').forEach((el) => { el.style.width = `${Math.max(0, Math.min(100, Number(el.dataset.w) || 0))}%`; });
+  $$('[data-flex]').forEach((el) => { el.style.flex = String(Number(el.dataset.flex) || 0); });
+  // Filters that apply as soon as they change.
+  $$('[data-autosubmit]').forEach((el) => el.addEventListener('change', () => el.form && el.form.submit()));
+
+  // Bulk selection: tick rows, then act on them from the sticky bar.
+  $$('[data-bulk]').forEach((form) => {
+    const boxes = () => $$(`input[form="${form.id}"][name="ids"]`);
+    const count = form.querySelector('[data-bulk-count]');
+    const all = $(`[data-bulk-all="${form.id}"]`);
+    const sync = () => {
+      const n = boxes().filter((b) => b.checked).length;
+      if (count) count.textContent = String(n);
+      form.classList.toggle('on', n > 0);
+      if (all) all.checked = n > 0 && n === boxes().length;
+    };
+    document.addEventListener('change', (e) => { if (e.target.matches && e.target.matches(`input[form="${form.id}"][name="ids"]`)) sync(); });
+    if (all) all.addEventListener('change', () => { boxes().forEach((b) => { b.checked = all.checked; }); sync(); });
+    sync();
   });
 })();

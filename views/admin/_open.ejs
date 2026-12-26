@@ -1,15 +1,15 @@
 <%- include('../partials/head') %>
 <% const nav = [
   [null, [['overview', '/admin', 'Today', 'sun'], ['inbox', '/admin/inbox', 'Inbox', 'inbox', locals.inboxCount]]],
-  ['Operations', [['bookings', '/admin/bookings', 'Bookings', 'calendar', locals.requestQueue]]],
+  ['Operations', [['bookings', '/admin/bookings', 'Bookings', 'list', locals.requestQueue], ['calendar', '/admin/calendar', 'Calendar', 'calendar']]],
   ['Marketplace', [['restaurants', '/admin/restaurants', 'Restaurants', 'store', locals.pendingCount], ['reviews', '/admin/reviews', 'Reviews', 'star', locals.reviewQueue]]],
-  ['People', [['users', '/admin/users', 'Users & admins', 'users']]],
+  ['People', [['users', '/admin/users', 'Users & admins', 'users'], ['waitlist', '/admin/waitlist', 'Waitlists', 'clock']]],
   ['Money', canFinance ? [['payouts', '/admin/payouts', 'Payouts', 'wallet']] : []],
   ['Messaging', [['messages', '/admin/messages', 'Message log', 'chat']]],
   ['Settings', [['settings', '/admin/settings', 'Platform settings', 'sliders'], ['system', '/admin/system', 'System check', 'pulse'], ['audit', '/admin/audit', 'Audit log', 'list']]],
 ].filter(([, items]) => items.length);
 const icon = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`; %>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg class="adm-sprite" width="0" height="0" aria-hidden="true">
   <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/><circle cx="12" cy="12" r="4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></symbol>
@@ -26,6 +26,8 @@ const icon = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></
   <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4v16h-4M10 16l4-4-4-4M14 12H3"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h4"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
 </svg>
 <div class="adm" data-adm>

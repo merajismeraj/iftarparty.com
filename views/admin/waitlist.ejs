@@ -1,0 +1,24 @@
+<%- include('_open') %>
+<div class="adm-head"><div><p class="adm-kicker">People</p><h1>Waitlists</h1>
+  <p class="muted"><%= total %> people asked to hear when a restaurant opens for bookings · <%= waiting %> still waiting.</p></div></div>
+<% if (!groups.length) { %><div class="adm-card adm-empty"><span class="adm-empty-moon" aria-hidden="true"></span><p>Nobody is on a waitlist yet. People join from “Coming soon” restaurant pages.</p></div><% } %>
+<div class="wl-grid">
+<% groups.forEach(g => { const open = g.rows.filter(w => !w.notified_at).length; %>
+  <section class="adm-card wl">
+    <div class="adm-card-h">
+      <div><h2 class="h3"><a href="/admin/restaurants/<%= g.id %>"><%= g.name %></a></h2><p class="muted small"><%= g.city %> · <%- include('_status', { s: g.status }) %> · <%= g.bookable ? 'bookable now' : 'not bookable yet' %></p></div>
+      <% if (open && g.bookable) { %>
+        <form method="post" action="/admin/restaurants/<%= g.id %>/waitlist/notify" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-small" data-confirm="Email <%= open %> people that <%= g.name %> is open for bookings?">Tell <%= open %> it’s open</button></form>
+      <% } %>
+    </div>
+    <ul class="wl-list"><% g.rows.forEach(w => { %>
+      <li><span class="adm-avatar sm" aria-hidden="true"><%= (w.name || w.email || '?').charAt(0).toUpperCase() %></span>
+        <span class="wl-main"><strong><%= w.name || '—' %></strong><span class="muted small"><%= [w.email, w.phone].filter(Boolean).join(' · ') %></span></span>
+        <span class="small <%= w.notified_at ? 'muted' : '' %>"><%= w.notified_at ? `told ${String(w.notified_at).slice(0, 10)}` : `joined ${String(w.created_at).slice(0, 10)}` %></span>
+        <% if (w.user_id) { %><a class="small" href="/admin/users/<%= w.user_id %>">Profile</a><% } %></li>
+    <% }) %></ul>
+  </section>
+<% }) %>
+</div>
+<%- include('_close') %>

@@ -243,7 +243,44 @@ async function rsvpSummary(db, bookingId) {
   return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number(v)]));
 }
 
+/**
+ * Move a confirmed booking to another date at the same venue, keeping its session, seating, length and price.
+ * The start time follows the new date's Maghrib. Checks closures, clashes and seating like a new booking.
+ * Returns { from, to, arrival } or throws BookingError.
+ */
+async function moveBooking(db, bookingId, newDate) {
+  if (!isValidDate(newDate)) throw new BookingError('Please choose a valid date.');
+  if (newDate < todayISO()) throw new BookingError('Please choose today or a later date.');
+  return transaction(db, async () => {
+    await expireStaleHolds(db);
+    const b = await db.prepare('SELECT * FROM bookings WHERE id = ?').get(bookingId);
+    if (!b) throw new BookingError('Booking not found.');
+    if (b.status !== 'confirmed') throw new BookingError('Only confirmed bookings can be moved.');
+    if (b.event_date === newDate) throw new BookingError('That is already the booking’s date.');
+    const venue = await db.prepare(
+      `SELECT v.*, r.city, r.latitude, r.longitude FROM venues v JOIN restaurants r ON r.id = v.restaurant_id WHERE v.id = ?`
+    ).get(b.venue_id);
+    if (await closedOn(db, venue, newDate)) throw new BookingError(`${venue.name} is closed for bookings on that date.`);
+    const kind = sessions.get(b.session);
+    const win = sessions.windows(venue, venue.city, newDate, await settings.includedMinutes(db)).find((w) => w.key === kind.key);
+    const now = sessions.nowIST();
+    if (newDate === now.date && win.startMin <= now.min) throw new BookingError(`${kind.label} on that date has already started.`);
+    const minutes = Number(b.duration_minutes) || win.minutes;
+    const booked = await sessions.activeBookings(db, venue.id, newDate);
+    if (b.unit_id) {
+      const unit = (await seating.units(db, venue.id, { activeOnly: false })).find((u) => u.id === b.unit_id);
+      const left = unit ? seating.remaining(unit, booked, win.startMin, minutes, b.id) : 0;
+      if (left < (Number(b.unit_qty) || 1)) throw new BookingError(`Not enough ${unit ? unit.label : 'seating'} free for ${kind.label} on that date.`);
+    } else {
+      const busy = sessions.clash(booked, win.startMin, minutes, b.id);
+      if (busy) throw new BookingError(`${venue.name} already has ${busy.title} at that time on that date.`);
+    }
+    await db.prepare('UPDATE bookings SET event_date = ?, arrival_time = ?, reminder_sent_at = NULL WHERE id = ?').run(newDate, win.start, b.id);
+    return { from: b.event_date, to: newDate, arrival: win.start };
+  });
+}
+
 module.exports = {
   BookingError, todayISO, addDays, closedOn, isValidDate, expireStaleHolds, upcomingReservations,
-  partyTitle, createHold, confirmPayment, getDetailed, rsvpSummary, bookingAddons,
+  partyTitle, createHold, moveBooking, confirmPayment, getDetailed, rsvpSummary, bookingAddons,
 };
