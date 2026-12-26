@@ -29,8 +29,10 @@
   <meta name="theme-color" content="#0b5258">
   <% if (locals.mode && locals.sessionId) { %><script src="https://sdk.cashfree.com/js/v3/cashfree.js" defer></script><% } %>
   <script src="/static/js/app.js?v=<%= locals.assetVersion || "" %>" defer></script>
+  <% if (locals.adminApp) { %><link rel="stylesheet" href="/static/css/admin.css?v=<%= locals.assetVersion || "" %>">
+  <script src="/static/js/admin.js?v=<%= locals.assetVersion || "" %>" defer></script><% } %>
 </head>
-<body>
+<body<% if (locals.adminApp) { %> class="admin-app"<% } %>>
 <% if (!locals.bare) { %>
 <header class="site-header" data-site-header>
   <div class="wrap nav">

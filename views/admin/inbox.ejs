@@ -1,0 +1,59 @@
+<%- include('_open') %>
+<div class="adm-head"><div><p class="adm-kicker">Everything waiting on you</p><h1>Inbox</h1></div></div>
+<% const tiles = [
+  ['Host requests', requests.length, '#requests', requests.length ? 'hot' : 'ok'],
+  ['Restaurants to approve', restaurants.length, '#restaurants', restaurants.length ? 'hot' : 'ok'],
+  ['Reviews to moderate', c.reviews, '/admin/reviews', c.reviews ? 'warn' : 'ok'],
+  ...(finance ? [['Failed refunds', c.refunds_failed, '/admin/bookings?refund=failed', c.refunds_failed ? 'bad' : 'ok'],
+                 ['Payments without a booking', c.orphans, '/admin/bookings?refund=orphan', c.orphans ? 'bad' : 'ok']] : []),
+  ['Failed messages (7 days)', c.messages_failed, '/admin/messages?status=failed', c.messages_failed ? 'bad' : 'ok'],
+]; %>
+<div class="tiles"><% tiles.forEach(([label, n, href, tone]) => { %>
+  <a class="tile <%= tone %>" href="<%= href %>"><span class="tile-n"><%= n %></span><span class="tile-l"><%= label %></span></a>
+<% }) %></div>
+
+<section class="adm-card" id="requests">
+  <div class="adm-card-h"><h2>Host requests <span class="adm-count"><%= requests.length %></span></h2></div>
+  <% if (!requests.length) { %><div class="adm-empty"><span class="adm-empty-check" aria-hidden="true">✓</span><p>No open requests.</p></div><% } %>
+  <% requests.forEach(rq => { %>
+    <article class="req">
+      <header class="req-h">
+        <span class="req-kind <%= rq.kind %>"><%= rq.kind === 'cancel' ? 'Cancel' : 'Change' %></span>
+        <a href="/admin/bookings/<%= rq.booking_id %>"><strong>#<%= rq.booking_id %> <%= rq.title %></strong></a>
+        <span class="muted small"><%= fmt.shortDate(rq.event_date) %> · <%= rq.venue_name %>, <%= rq.restaurant_name %> · <%= rq.guest_count %> guests</span>
+      </header>
+      <p class="req-who"><%= rq.host_name %> · <a href="mailto:<%= rq.host_email %>"><%= rq.host_email %></a><%= rq.host_phone ? ` · ${rq.host_phone}` : '' %> · <span class="muted"><%= rq.created_at.slice(0, 16).replace('T', ' ') %></span></p>
+      <blockquote>“<%= rq.message || 'No message' %>”</blockquote>
+      <form method="post" action="/admin/requests/<%= rq.id %>/resolve" class="req-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="back" value="/admin/inbox#requests">
+        <textarea name="resolution" rows="2" maxlength="1000" required placeholder="Reply to the host (sent by email and WhatsApp)…" aria-label="Reply to the host"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-small" name="status" value="resolved">Mark done</button>
+          <button class="btn btn-small btn-ghost" name="status" value="declined">Decline</button>
+          <% if (rq.kind === 'cancel') { %><a class="btn btn-small btn-ghost" href="/admin/bookings/<%= rq.booking_id %>#cancel">Cancel with refund…</a><% } %>
+        </div>
+      </form>
+    </article>
+  <% }) %>
+</section>
+
+<section class="adm-card" id="restaurants">
+  <div class="adm-card-h"><h2>Restaurants to approve <span class="adm-count"><%= restaurants.length %></span></h2><a href="/admin/restaurants?status=pending">List →</a></div>
+  <% if (!restaurants.length) { %><div class="adm-empty"><span class="adm-empty-check" aria-hidden="true">✓</span><p>No restaurants waiting.</p></div><% } %>
+  <div class="cards3"><% restaurants.forEach(r => { %>
+    <article class="rcard">
+      <h3><a href="/admin/restaurants/<%= r.id %>"><%= r.name %></a></h3>
+      <p class="muted small"><%= [r.area, r.city].filter(Boolean).join(', ') %> · signed up <%= r.created_at.slice(0, 10) %></p>
+      <p class="small"><%= r.owner_name %> · <%= r.owner_email %></p>
+      <p class="rcard-meta"><span><b><%= r.venues %></b> venues</span><span><b><%= r.menus %></b> menus</span></p>
+      <div class="btn-row">
+        <form method="post" action="/admin/restaurants/<%= r.id %>/status" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="status" value="approved"><input type="hidden" name="back" value="/admin/inbox#restaurants">
+          <button class="btn btn-small">Approve</button>
+        </form>
+        <a class="btn btn-small btn-ghost" href="/admin/restaurants/<%= r.id %>">Review</a>
+      </div>
+    </article>
+  <% }) %></div>
+</section>
+<%- include('_close') %>
