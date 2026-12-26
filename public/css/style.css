@@ -928,3 +928,12 @@ th { background: #f0f7f7; }
 .coupon-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 .coupon-row input[name=code] { flex: 1; min-width: 140px; text-transform: uppercase; }
 .quote .discount span:last-child { color: #0f7a4c; font-weight: 700; }
+
+/* Announcement bar (edited in Admin → Homepage) */
+.site-banner { font-size: .9rem; font-weight: 600; text-align: center; }
+.site-banner-in { padding: 9px 0; }
+.site-banner a { color: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.site-banner.tone-lemon { background: #f5ec3a; color: #10282a; }
+.site-banner.tone-teal { background: #0f6f76; color: #fff; }
+.site-banner.tone-rose { background: #ffd9cc; color: #5a1f0d; }
+.unsub { padding: 48px 0; max-width: 560px; }

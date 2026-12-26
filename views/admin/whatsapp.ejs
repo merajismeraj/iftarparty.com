@@ -1,0 +1,55 @@
+<%- include('_open') %>
+<% const live = msgs.filter(m => m.configured && m.on).length; %>
+<div class="adm-head"><div><p class="adm-kicker">Messaging</p><h1>WhatsApp health</h1></div>
+  <div class="btn-row"><a class="btn btn-small btn-ghost" href="/admin/system#whatsapp">Send a test</a><a class="btn btn-small btn-ghost" href="https://app.aisensy.com" target="_blank" rel="noopener">AiSensy dashboard ↗</a></div></div>
+
+<section class="wa-hero wa-<%= state %>">
+  <span class="wa-dot" aria-hidden="true"></span>
+  <div>
+    <h2><%= headline %></h2>
+    <p><% if (state === 'off') { %>Set AISENSY_API_KEY in Vercel to send WhatsApp messages. Until then they’re only written to the log.<% } else { %>
+      <%= provider === 'aisensy' ? 'Sending through AiSensy.' : 'Sending through Meta Cloud API.' %>
+      Last sent <%= lastOk ? lastOk.slice(0, 16).replace('T', ' ') : 'never' %><%= lastFail ? ` · last failure ${lastFail.slice(0, 16).replace('T', ' ')}` : '' %>.<% } %></p>
+  </div>
+</section>
+
+<div class="kpis kpis-4">
+  <div class="kpi <%= rate7 === null || rate7 >= 90 ? 'kpi-ok' : '' %>"><span class="kpi-l">Accepted, last 7 days</span><span class="kpi-n"><%= rate7 === null ? '—' : `${rate7}%` %></span><span class="kpi-s"><%= t7.ok %> sent · <%= t7.failed %> failed</span></div>
+  <div class="kpi"><span class="kpi-l">Sent, last 30 days</span><span class="kpi-n"><%= t30.ok %></span><span class="kpi-s"><%= t30.failed %> failed</span></div>
+  <div class="kpi"><span class="kpi-l">Messages switched on</span><span class="kpi-n"><%= live %> of <%= msgs.length %></span><span class="kpi-s"><a href="/admin/messages/setup">Manage →</a></span></div>
+  <div class="kpi"><span class="kpi-l">Team alert numbers</span><span class="kpi-n"><%= teamNumbers %></span><span class="kpi-s"><%= teamNumbers ? 'ALERT_WHATSAPP is set' : 'Set ALERT_WHATSAPP in Vercel' %></span></div>
+</div>
+
+<div class="adm-grid g2">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Sent per day</h2><span class="muted small">last 30 days · <%= provider === 'meta' ? 'accepted by Meta' : provider ? 'accepted by AiSensy' : 'logged only' %></span></div>
+    <%- include('_bars', { title: 'WhatsApp messages sent', points: buckets.map(b => ({ label: b.label, value: b.ok, text: `${b.ok} sent${b.failed ? `, ${b.failed} failed` : ''}` })) }) %>
+  </section>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>What went wrong</h2><a href="/admin/messages?channel=whatsapp&status=failed">All failures →</a></div>
+    <% if (!errors.length) { %><div class="adm-empty"><p>No failed WhatsApp messages in 30 days.</p></div><% } %>
+    <ul class="err-list"><% errors.forEach(e => { %>
+      <li><span class="err-n"><%= e.n %>×</span><span><%= e.detail || 'No detail' %><br><span class="small muted">last <%= e.last_at.slice(0, 16).replace('T', ' ') %></span></span></li>
+    <% }) %></ul>
+    <% if (errors.some(e => /401|Unauthor/i.test(e.detail))) { %><p class="small bad">A 401 means the API key in Vercel is wrong or was regenerated in AiSensy.</p><% } %>
+    <% if (errors.some(e => /campaign/i.test(e.detail) && /not|live|found/i.test(e.detail))) { %><p class="small bad">A campaign that isn’t found or isn’t Live must be fixed in AiSensy → Campaigns.</p><% } %>
+  </section>
+</div>
+
+<div class="adm-grid g2">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>By message type</h2><span class="muted small">30 days</span></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Type</th><th>Sent</th><th>Failed</th><th>Last</th></tr></thead>
+      <tbody><% byKind.forEach(k => { %><tr><td><%= k.kind.replace('_', ' ') %></td><td><%= k.ok %></td><td class="<%= Number(k.failed) ? 'bad' : '' %>"><%= k.failed %></td><td class="small nowrap"><%= k.last_at.slice(0, 16).replace('T', ' ') %></td></tr><% }) %>
+      <% if (!byKind.length) { %><tr><td colspan="4" class="muted">Nothing sent yet.</td></tr><% } %></tbody>
+    </table></div>
+  </section>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Setup</h2><a href="/admin/messages/setup">Switches →</a></div>
+    <ul class="setup-list"><% msgs.forEach(m => { %>
+      <li><span class="sdot <%= !m.configured ? 'off' : m.on ? 'ok' : 'warn' %>" aria-hidden="true"></span><span><%= m.label %></span><span class="small muted"><%= !m.configured ? 'not set up' : m.on ? m.to : 'paused' %></span></li>
+    <% }) %></ul>
+  </section>
+</div>
+<%- include('_close') %>

@@ -1,0 +1,54 @@
+<%- include('_open') %>
+<div class="adm-head">
+  <div><p class="adm-kicker">Messaging</p><h1>Messages</h1>
+    <p class="muted">Every automatic email and WhatsApp message. Pause one with its switch: nothing else changes, and you can turn it back on any time.</p></div>
+  <a class="btn btn-small" href="/admin/messages/preview">See real previews →</a>
+</div>
+
+<section class="adm-card" id="whatsapp">
+  <div class="adm-card-h"><h2>WhatsApp</h2><span class="muted small"><%= provider === 'aisensy' ? 'Sent through AiSensy' : provider === 'meta' ? 'Sent through Meta Cloud API' : 'Not connected – messages are only logged' %> · <a href="/admin/whatsapp">Health →</a></span></div>
+  <ul class="msg-list">
+    <% wa.forEach(m => { const live = m.configured && m.on; %>
+      <li class="msg <%= live ? 'is-on' : 'is-off' %>" id="whatsapp-<%= m.key %>">
+        <div class="msg-main">
+          <div class="msg-title"><strong><%= m.label %></strong><span class="tag"><%= m.to %></span></div>
+          <p class="small muted"><%= m.when %><%= m.configured ? '' : ' · needs its AiSensy campaign set in Vercel first' %></p>
+          <details class="wa-peek"><summary>Preview</summary>
+            <div class="wa-phone"><div class="wa-bubble"><%= m.sample %><span class="wa-time">10:00 ✓✓</span></div></div>
+          </details>
+        </div>
+        <div class="msg-side">
+          <span class="msg-state"><%= !m.configured ? 'Not set up' : m.on ? 'On' : 'Paused' %></span>
+          <form method="post" action="/admin/messages/switch">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="channel" value="whatsapp"><input type="hidden" name="key" value="<%= m.key %>"><input type="hidden" name="on" value="<%= m.on ? '0' : '1' %>">
+            <button class="switch <%= m.on ? 'on' : '' %>" role="switch" aria-checked="<%= m.on %>" aria-label="<%= m.on ? 'Pause' : 'Turn on' %> WhatsApp: <%= m.label %>" <%= m.on && m.core ? `data-confirm="Pause WhatsApp ${m.label.toLowerCase()}s? Guests will only get email."` : '' %>><span></span></button>
+          </form>
+        </div>
+      </li>
+    <% }) %>
+  </ul>
+</section>
+
+<section class="adm-card" id="email">
+  <div class="adm-card-h"><h2>Email</h2><span class="muted small">Locked emails always go out</span></div>
+  <ul class="msg-list">
+    <% emails.forEach(e => { %>
+      <li class="msg <%= e.locked || e.on ? 'is-on' : 'is-off' %>" id="email-<%= e.kind %>">
+        <div class="msg-main">
+          <div class="msg-title"><strong><%= e.label %></strong><span class="tag"><%= e.to %></span></div>
+          <p class="small muted"><%= e.recent ? `${e.recent.n} sent in the last 30 days` : 'None in the last 30 days' %><%= e.locked ? ` · Always on: ${e.locked.toLowerCase()}` : '' %></p>
+        </div>
+        <div class="msg-side">
+          <% if (e.locked) { %><span class="msg-state lock" title="<%= e.locked %>">Always on</span><% } else { %>
+            <span class="msg-state"><%= e.on ? 'On' : 'Paused' %></span>
+            <form method="post" action="/admin/messages/switch">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="channel" value="email"><input type="hidden" name="key" value="<%= e.kind %>"><input type="hidden" name="on" value="<%= e.on ? '0' : '1' %>">
+              <button class="switch <%= e.on ? 'on' : '' %>" role="switch" aria-checked="<%= e.on %>" aria-label="<%= e.on ? 'Pause' : 'Turn on' %> email: <%= e.label %>"><span></span></button>
+            </form>
+          <% } %>
+        </div>
+      </li>
+    <% }) %>
+  </ul>
+</section>
+<%- include('_close') %>

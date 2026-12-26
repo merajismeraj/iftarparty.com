@@ -30,7 +30,7 @@ const ADMIN_ROLES = {
 const SUPPORT_POSTS = [/^\/notes$/, /^\/notes\/\d+\/delete$/, /^\/requests\/\d+\/resolve$/, /^\/guests\/\d+\/resend$/];
 const RESTAURANT_STATUSES = ['unclaimed', 'pending', 'approved', 'rejected', 'suspended'];
 const BOOKING_STATUSES = ['confirmed', 'pending_payment', 'cancelled', 'expired'];
-const MESSAGE_KINDS = ['invite', 'cancellation', 'reminder', 'confirmation', 'new_booking', 'restaurant_status', 'request', 'payout', 'account', 'review', 'waitlist', 'alert'];
+const MESSAGE_KINDS = ['invite', 'cancellation', 'reminder', 'confirmation', 'new_booking', 'restaurant_status', 'request', 'payout', 'account', 'review', 'waitlist', 'alert', 'broadcast'];
 
 const like = (s) => `%${String(s).trim().replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 const pageOf = (q) => Math.max(1, Number.parseInt(q.page, 10) || 1);
@@ -67,7 +67,7 @@ module.exports = (db) => {
   // Ids are numeric; anything else (e.g. an old /restaurants/import link) is a 404, not a database error.
   router.param('id', (req, res, next, id) => (/^\d+$/.test(id) ? next() : next('router')));
   router.use(async (req, res, next) => {
-    res.locals.adminSection = req.path.split('/')[1] || 'overview';
+    res.locals.adminSection = /^\/messages\/(setup|preview)/.test(req.path) ? 'msgsetup' : req.path.split('/')[1] || 'overview';
     res.locals.pendingCount = (await db.prepare(`SELECT COUNT(*) n FROM restaurants WHERE status = 'pending'`).get()).n;
     res.locals.reviewQueue = (await db.prepare(`SELECT COUNT(*) n FROM reviews WHERE status = 'pending' OR reply_status = 'pending'`).get()).n;
     res.locals.requestQueue = (await db.prepare(`SELECT COUNT(*) n FROM booking_requests WHERE status = 'open'`).get()).n;
@@ -1414,6 +1414,240 @@ module.exports = (db) => {
       req.flash('success', `${u.name} is now ${ADMIN_ROLES[role].label}.`);
     }
     res.redirect(back(req, `/admin/users/${u.id}`));
+  });
+
+  // ---------- Phase 4: message switches & previews, WhatsApp health, announcements, homepage ----------
+  const switches = require('../services/switches');
+  const previews = require('../services/previews');
+  const broadcasts = require('../services/broadcasts');
+  const content = require('../services/content');
+  const waMessages = require('../services/whatsapp-messages');
+  const notifyMod = require('../services/notify');
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  router.get('/messages/setup', async (req, res) => {
+    const off = await switches.offList(db);
+    const last = await db.prepare(
+      `SELECT kind, channel, MAX(created_at) AS at, COUNT(*) AS n FROM message_log WHERE created_at >= ts_now('-30 days') GROUP BY kind, channel`
+    ).all();
+    const lastBy = Object.fromEntries(last.map((r) => [`${r.channel}:${r.kind}`, r]));
+    const wa = waMessages.MESSAGES.map((m) => ({
+      ...m, configured: waMessages.configured(m.key), on: !off.has(`whatsapp:${m.key}`), sample: waMessages.sampleMessage(m.key),
+    }));
+    const emails = switches.EMAILS.map((e) => ({ ...e, on: !off.has(`email:${e.kind}`), recent: lastBy[`email:${e.kind}`] }));
+    res.render('admin/message-setup', { title: 'Messages', wa, emails, provider: notifyMod.whatsappProvider() });
+  });
+
+  router.post('/messages/switch', async (req, res) => {
+    const channel = req.body.channel === 'email' ? 'email' : 'whatsapp';
+    const key = String(req.body.key || '');
+    const valid = channel === 'email' ? switches.SWITCHABLE_EMAIL.has(key) : Boolean(waMessages.byKey[key]);
+    const on = req.body.on === '1';
+    if (!valid || !(await switches.set(db, channel, key, on))) {
+      req.flash('error', 'That message can’t be switched off.');
+    } else {
+      const label = channel === 'email' ? switches.EMAILS.find((e) => e.kind === key).label : waMessages.byKey[key].label;
+      await audit.log(db, req.user.id, on ? 'messages.on' : 'messages.off', 'settings', null, `${channel}: ${key}`);
+      req.flash('success', `${channel === 'email' ? 'Email' : 'WhatsApp'} “${label}” is ${on ? 'on' : 'paused'}.`);
+    }
+    res.redirect(`/admin/messages/setup#${channel}-${key}`);
+  });
+
+  const previewBookings = () => db.prepare(
+    `SELECT b.id, b.title, b.event_date, r.name AS restaurant_name FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN restaurants r ON r.id = v.restaurant_id
+     WHERE b.status = 'confirmed' ORDER BY b.id DESC LIMIT 25`
+  ).all();
+
+  router.get('/messages/preview', async (req, res) => {
+    const list = await previewBookings();
+    const scenario = previews.byKey[req.query.s] ? req.query.s : 'confirmed';
+    const bookingId = Number(req.query.b) || list[0]?.id || null;
+    const items = bookingId ? await previews.capture(db, scenario, bookingId, req.user) : [];
+    res.render('admin/message-preview', { title: 'Message previews', scenarios: previews.SCENARIOS, scenario, list, bookingId, items });
+  });
+
+  // The email itself, framed by the preview page. Emails use inline styles, so this one response gets
+  // its own locked-down policy: styles and images only, no scripts, framable by this site alone.
+  router.get('/messages/preview/frame', async (req, res) => {
+    const items = req.query.b ? await previews.capture(db, String(req.query.s), Number(req.query.b), req.user) : [];
+    const m = items.filter((x) => x.channel === 'email')[Number(req.query.i) || 0];
+    if (!m) return res.status(404).send('Nothing to preview');
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+    res.type('html').send(await notifications.renderNotice(m.notice));
+  });
+
+  router.get('/whatsapp', async (req, res) => {
+    const provider = notifyMod.whatsappProvider();
+    const off = await switches.offList(db);
+    const days = await db.prepare(
+      `SELECT substr(created_at, 1, 10) AS day, SUM(CASE WHEN status = 'failed' THEN 0 ELSE 1 END) AS ok, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed
+       FROM message_log WHERE channel = 'whatsapp' AND created_at >= ts_now('-30 days') GROUP BY 1 ORDER BY 1`
+    ).all();
+    const byDay = Object.fromEntries(days.map((d) => [d.day, d]));
+    const buckets = [];
+    for (let i = 29; i >= 0; i--) {
+      const day = svc.addDays(svc.todayISO(), -i);
+      const d = byDay[day] || { ok: 0, failed: 0 };
+      buckets.push({ day, label: `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`, ok: Number(d.ok), failed: Number(d.failed) });
+    }
+    const sum = (arr, k) => arr.reduce((a, x) => a + x[k], 0);
+    const week = buckets.slice(-7);
+    const t7 = { ok: sum(week, 'ok'), failed: sum(week, 'failed') };
+    const t30 = { ok: sum(buckets, 'ok'), failed: sum(buckets, 'failed') };
+    const byKind = await db.prepare(
+      `SELECT kind, SUM(CASE WHEN status = 'failed' THEN 0 ELSE 1 END) AS ok, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed, MAX(created_at) AS last_at
+       FROM message_log WHERE channel = 'whatsapp' AND created_at >= ts_now('-30 days') GROUP BY kind ORDER BY 2 DESC`
+    ).all();
+    const errors = await db.prepare(
+      `SELECT substr(detail, 1, 160) AS detail, COUNT(*) AS n, MAX(created_at) AS last_at FROM message_log
+       WHERE channel = 'whatsapp' AND status = 'failed' AND created_at >= ts_now('-30 days') GROUP BY 1 ORDER BY 2 DESC, 3 DESC LIMIT 6`
+    ).all();
+    const lastOk = (await db.prepare(`SELECT MAX(created_at) AS at FROM message_log WHERE channel = 'whatsapp' AND status <> 'failed'`).get()).at;
+    const lastFail = (await db.prepare(`SELECT MAX(created_at) AS at FROM message_log WHERE channel = 'whatsapp' AND status = 'failed'`).get()).at;
+    const msgs = waMessages.MESSAGES.map((m) => ({ key: m.key, label: m.label, to: m.to, configured: waMessages.configured(m.key), on: !off.has(`whatsapp:${m.key}`) }));
+    const rate7 = t7.ok + t7.failed ? Math.round((100 * t7.ok) / (t7.ok + t7.failed)) : null;
+    let state = 'ok';
+    let headline = 'WhatsApp is healthy';
+    if (!provider) { state = 'off'; headline = 'WhatsApp isn’t connected'; }
+    else if ((rate7 !== null && rate7 < 90) || (lastFail && (!lastOk || lastFail > lastOk))) { state = 'warn'; headline = 'WhatsApp needs attention'; }
+    res.render('admin/whatsapp', {
+      title: 'WhatsApp health', provider, buckets, t7, t30, rate7, byKind, errors, lastOk, lastFail, msgs, state, headline,
+      teamNumbers: config.alertWhatsApp.length,
+    });
+  });
+
+  // Announcements (email broadcasts)
+  router.get('/broadcasts', async (req, res) => {
+    const rows = await db.prepare(
+      `SELECT bc.*, u.name AS author,
+              (SELECT COUNT(*) FROM broadcast_recipients br WHERE br.broadcast_id = bc.id AND br.status = 'sent') AS sent_n
+       FROM broadcasts bc LEFT JOIN users u ON u.id = bc.created_by ORDER BY bc.id DESC LIMIT 50`
+    ).all();
+    const form = req.session.broadcastForm || {};
+    delete req.session.broadcastForm;
+    res.render('admin/broadcasts', { title: 'Announcements', rows, counts: await broadcasts.counts(db), audiences: broadcasts.AUDIENCES, form });
+  });
+
+  router.post('/broadcasts', async (req, res) => {
+    const { d, errors } = broadcasts.parse(req.body);
+    if (errors.length) {
+      req.session.broadcastForm = req.body;
+      req.flash('error', errors.join(' '));
+      return res.redirect('/admin/broadcasts#new');
+    }
+    const id = (await db.prepare(
+      `INSERT INTO broadcasts (audience, subject, heading, body, button_label, button_url, created_by) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`
+    ).get(d.audience, d.subject, d.heading, d.body, d.button_label, d.button_url, req.user.id)).id;
+    await audit.log(db, req.user.id, 'broadcast.draft', 'broadcast', id, d.subject);
+    req.flash('success', 'Draft saved. Check the preview, send yourself a test, then send it.');
+    res.redirect(`/admin/broadcasts/${id}`);
+  });
+
+  const loadBroadcast = (id) => db.prepare('SELECT bc.*, u.name AS author FROM broadcasts bc LEFT JOIN users u ON u.id = bc.created_by WHERE bc.id = ?').get(Number(id) || 0);
+
+  router.get('/broadcasts/:id', async (req, res) => {
+    const b = await loadBroadcast(req.params.id);
+    if (!b) return notFound(res, 'Announcement');
+    const audienceCount = b.status === 'draft' ? (await broadcasts.recipients(db, b.audience)).length : b.total;
+    const stats = await broadcasts.stats(db, b.id);
+    const failures = b.status === 'draft' ? [] : await db.prepare(
+      `SELECT email, name, detail FROM broadcast_recipients WHERE broadcast_id = ? AND status = 'failed' ORDER BY user_id LIMIT 20`
+    ).all(b.id);
+    res.render('admin/broadcast', { title: b.subject, b, audiences: broadcasts.AUDIENCES, audienceCount, stats, failures, sample: broadcasts.message(b, req.user) });
+  });
+
+  router.get('/broadcasts/:id/frame', async (req, res) => {
+    const b = await loadBroadcast(req.params.id);
+    if (!b) return res.status(404).send('Not found');
+    const m = broadcasts.message(b, req.user);
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+    res.type('html').send(await notifications.renderNotice(m));
+  });
+
+  router.post('/broadcasts/:id/edit', async (req, res) => {
+    const b = await loadBroadcast(req.params.id);
+    if (!b) return notFound(res, 'Announcement');
+    if (b.status !== 'draft') {
+      req.flash('error', 'This announcement has already been sent.');
+      return res.redirect(`/admin/broadcasts/${b.id}`);
+    }
+    const { d, errors } = broadcasts.parse(req.body);
+    if (errors.length) {
+      req.flash('error', errors.join(' '));
+      return res.redirect(`/admin/broadcasts/${b.id}#edit`);
+    }
+    await db.prepare(`UPDATE broadcasts SET audience = ?, subject = ?, heading = ?, body = ?, button_label = ?, button_url = ? WHERE id = ? AND status = 'draft'`)
+      .run(d.audience, d.subject, d.heading, d.body, d.button_label, d.button_url, b.id);
+    req.flash('success', 'Draft updated.');
+    res.redirect(`/admin/broadcasts/${b.id}`);
+  });
+
+  router.post('/broadcasts/:id/test', async (req, res) => {
+    const b = await loadBroadcast(req.params.id);
+    if (!b) return notFound(res, 'Announcement');
+    const m = broadcasts.message(b, req.user);
+    const r = await notifications.email(db, { to: req.user.email, kind: 'broadcast', ...m, subject: `[Test] ${m.subject}` });
+    await audit.log(db, req.user.id, 'broadcast.test', 'broadcast', b.id, `${req.user.email}: ${r.status}`);
+    if (r.status === 'sent') req.flash('success', `Test sent to ${req.user.email}.`);
+    else if (r.status === 'logged') req.flash('info', 'Email isn’t configured here, so the test was only written to the log.');
+    else req.flash('error', `Test not sent: ${r.detail || r.status}`);
+    res.redirect(`/admin/broadcasts/${b.id}`);
+  });
+
+  router.post('/broadcasts/:id/send', async (req, res) => {
+    const b = await loadBroadcast(req.params.id);
+    if (!b) return notFound(res, 'Announcement');
+    if (b.status === 'draft') {
+      const n = await broadcasts.start(db, b);
+      await audit.log(db, req.user.id, 'broadcast.send', 'broadcast', b.id, `${broadcasts.AUDIENCES[b.audience].label}: ${n} people – ${b.subject}`);
+    }
+    if (b.status !== 'sent') {
+      const left = await broadcasts.sendBatch(db, b.id);
+      if (!left) req.flash('success', 'Announcement sent.');
+    }
+    res.redirect(`/admin/broadcasts/${b.id}`);
+  });
+
+  router.post('/broadcasts/:id/delete', async (req, res) => {
+    const b = await loadBroadcast(req.params.id);
+    if (!b) return notFound(res, 'Announcement');
+    if (b.status !== 'draft') {
+      req.flash('error', 'Sent announcements are kept as a record.');
+      return res.redirect(`/admin/broadcasts/${b.id}`);
+    }
+    await db.prepare(`DELETE FROM broadcasts WHERE id = ? AND status = 'draft'`).run(b.id);
+    await audit.log(db, req.user.id, 'broadcast.delete', 'broadcast', b.id, b.subject);
+    req.flash('success', 'Draft deleted.');
+    res.redirect('/admin/broadcasts');
+  });
+
+  // Homepage words and the announcement bar
+  router.get('/homepage', async (req, res) => {
+    content.clearCache();
+    const c = { ...(await content.get(db)), ...(req.session.homeForm || {}) };
+    delete req.session.homeForm;
+    res.render('admin/homepage', { title: 'Homepage', c, defaults: content.DEFAULTS, tones: content.TONES });
+  });
+
+  router.post('/homepage', async (req, res) => {
+    if (req.body.reset) {
+      await content.set(db, {});
+      await audit.log(db, req.user.id, 'homepage.reset', 'settings', null, 'Back to the original words');
+      req.flash('success', 'Homepage reset to the original words.');
+      return res.redirect('/admin/homepage');
+    }
+    const { c, errors } = content.parse(req.body);
+    if (errors.length) {
+      req.session.homeForm = c;
+      req.flash('error', errors.join(' '));
+      return res.redirect('/admin/homepage');
+    }
+    const before = await content.get(db);
+    await content.set(db, c);
+    const changed = Object.keys(c).filter((k) => String(c[k]) !== String(before[k]));
+    await audit.log(db, req.user.id, 'homepage.update', 'settings', null, changed.length ? `Changed: ${changed.join(', ')}` : 'No changes');
+    req.flash('success', c.banner_on ? 'Saved. The announcement bar is live on every public page.' : 'Saved. The homepage is updated.');
+    res.redirect('/admin/homepage');
   });
 
   return router;

@@ -21,20 +21,20 @@ const outbox = [];
 let warnedNoSmtp = false;
 
 /** Send an email. Without SMTP configured the message is logged (demo mode). */
-async function sendEmail({ to, subject, html, text }) {
+async function sendEmail({ to, subject, html, text, headers }) {
   const t = mailer();
   if (!t) {
     if (config.isProduction && !warnedNoSmtp) {
       warnedNoSmtp = true;
       console.error('[email] SMTP_HOST is not set in production: emails (password resets, confirmations, alerts) are NOT sent, only logged.');
     }
-    outbox.push({ to, subject, text, html, at: new Date() });
+    outbox.push({ to, subject, text, html, headers, at: new Date() });
     if (outbox.length > 200) outbox.shift();
     if (!process.env.QUIET_DEMO_EMAIL) console.log(`[email:demo] to=${to} subject="${subject}"\n${text}\n`);
     return { status: 'logged', detail: 'SMTP not configured – logged only' };
   }
   try {
-    const info = await t.sendMail({ from: config.smtp.from, replyTo: config.smtp.replyTo, to, subject, html, text });
+    const info = await t.sendMail({ from: config.smtp.from, replyTo: config.smtp.replyTo, to, subject, html, text, headers });
     return { status: 'sent', detail: info.messageId || '' };
   } catch (err) {
     console.error(`[email] sending "${subject}" failed via ${config.smtp.host}:${config.smtp.port}:`, err.message);

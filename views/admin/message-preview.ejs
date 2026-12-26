@@ -1,0 +1,40 @@
+<%- include('_open') %>
+<p class="crumbs"><a href="/admin/messages/setup">Messages</a> › Previews</p>
+<div class="adm-head">
+  <div><p class="adm-kicker">Messaging</p><h1>Message previews</h1>
+    <p class="muted">Exactly what people receive, built from a real booking. Nothing is sent or saved.</p></div>
+  <form method="get" class="pv-pick">
+    <input type="hidden" name="s" value="<%= scenario %>">
+    <label class="field"><span>Booking</span><select name="b" data-autosubmit>
+      <% list.forEach(x => { %><option value="<%= x.id %>" <%= x.id === bookingId ? 'selected' : '' %>>#<%= x.id %> · <%= x.title %> · <%= x.event_date %></option><% }) %>
+    </select></label>
+  </form>
+</div>
+
+<nav class="pv-tabs" aria-label="Moment">
+  <% scenarios.forEach(s => { %><a href="?s=<%= s.key %>&b=<%= bookingId || '' %>" class="<%= s.key === scenario ? 'on' : '' %>" <%= s.key === scenario ? 'aria-current=page' : '' %>><strong><%= s.label %></strong><span><%= s.blurb %></span></a><% }) %>
+</nav>
+
+<% if (!bookingId) { %>
+  <div class="adm-card adm-empty"><span class="adm-empty-moon" aria-hidden="true"></span><p>Previews use a real paid booking. They’ll appear here after the first one.</p></div>
+<% } else if (!items.length) { %>
+  <div class="adm-card adm-empty"><p>Nothing would be sent for this booking at this moment.</p></div>
+<% } else { let ei = 0; %>
+  <div class="pv-grid">
+    <% items.forEach(m => { %>
+      <article class="adm-card pv <%= m.on ? '' : 'pv-off' %>">
+        <header class="pv-h">
+          <span class="pv-ch pv-<%= m.channel %>"><%= m.channel === 'email' ? 'Email' : 'WhatsApp' %></span>
+          <div><strong><%= m.channel === 'email' ? m.subject : m.label %></strong><span class="small muted">to <%= m.to || '—' %></span></div>
+          <span class="pv-state"><%= m.on ? 'Will send' : m.configured ? 'Paused' : 'Not set up' %></span>
+        </header>
+        <% if (m.channel === 'email') { %>
+          <iframe class="pv-frame" title="Email: <%= m.subject %>" loading="lazy" sandbox src="/admin/messages/preview/frame?s=<%= scenario %>&b=<%= bookingId %>&i=<%= ei++ %>"></iframe>
+        <% } else { %>
+          <div class="wa-phone tall"><div class="wa-bubble"><%= m.text %><span class="wa-time">10:00 ✓✓</span></div></div>
+        <% } %>
+      </article>
+    <% }) %>
+  </div>
+<% } %>
+<%- include('_close') %>

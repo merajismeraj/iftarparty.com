@@ -1,0 +1,17 @@
+<%- include('partials/head') %>
+<section class="wrap narrow unsub">
+  <div class="card form-card">
+    <% const masked = u.email.replace(/^(.).*(@.*)$/, '$1•••$2'); %>
+    <% if (u.email_opt_out) { %>
+      <h1 class="h2">You’re unsubscribed</h1>
+      <p>We won’t send announcements to <strong><%= masked %></strong> any more. You’ll still get emails about your own bookings, like receipts and reminders.</p>
+      <form method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="resubscribe" value="1"><button class="btn btn-ghost">Changed your mind? Subscribe again</button></form>
+    <% } else { %>
+      <h1 class="h2"><%= done ? 'You’re subscribed again' : 'Unsubscribe from announcements?' %></h1>
+      <p>Announcements are occasional news from IftarParty, sent to <strong><%= masked %></strong>. Emails about your own bookings always arrive.</p>
+      <% if (!done) { %><form method="post"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn">Unsubscribe</button></form><% } %>
+    <% } %>
+    <p class="small muted"><a href="/">Back to IftarParty</a></p>
+  </div>
+</section>
+<%- include('partials/foot') %>

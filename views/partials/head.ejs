@@ -63,6 +63,11 @@
   </div>
 </header>
 <% } %>
+<% if (locals.site && site.banner_on && site.banner_text && !locals.adminApp && !locals.bare) { %>
+  <div class="site-banner tone-<%= site.banner_tone %>" role="note">
+    <div class="wrap site-banner-in"><span><%= site.banner_text %></span><% if (site.banner_link) { %> <a href="<%= site.banner_link %>"><%= site.banner_link_label || 'Learn more' %> →</a><% } %></div>
+  </div>
+<% } %>
 <% if (locals.managing) { %>
   <div class="manage-bar" role="status">
     <div class="wrap manage-bar-in">

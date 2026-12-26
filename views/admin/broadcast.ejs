@@ -1,0 +1,61 @@
+<%- include('_open') %>
+<p class="crumbs"><a href="/admin/broadcasts">Announcements</a> › <%= b.subject %></p>
+<div class="adm-head">
+  <div><p class="adm-kicker"><%= b.status === 'draft' ? 'Draft' : b.status === 'sending' ? 'Sending…' : `Sent ${String(b.sent_at || '').slice(0, 10)}` %></p><h1><%= b.subject %></h1>
+    <p class="muted">To <strong><%= audiences[b.audience].label.toLowerCase() %></strong> · <%= audienceCount %> <%= audienceCount === 1 ? "person" : "people" %><%= b.author ? ` · by ${b.author}` : '' %></p></div>
+</div>
+
+<% if (b.status !== 'draft') { const done = stats.sent + stats.failed + stats.skipped; const pct = b.total ? Math.round(100 * done / b.total) : 100; %>
+  <section class="adm-card bc-progress">
+    <div class="kpis kpis-4">
+      <div class="kpi kpi-ok"><span class="kpi-l">Sent</span><span class="kpi-n"><%= stats.sent %></span></div>
+      <div class="kpi"><span class="kpi-l">Still to send</span><span class="kpi-n"><%= stats.pending %></span></div>
+      <div class="kpi"><span class="kpi-l">Failed</span><span class="kpi-n"><%= stats.failed %></span></div>
+      <div class="kpi"><span class="kpi-l">Skipped</span><span class="kpi-n"><%= stats.skipped %></span><span class="kpi-s">unsubscribed or suspended since</span></div>
+    </div>
+    <span class="funnel-bar"><i data-w="<%= pct %>"></i></span>
+    <% if (b.status === 'sending') { %>
+      <form method="post" action="/admin/broadcasts/<%= b.id %>/send" data-continue>
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <p class="small muted">Sending in batches of 25 so nothing times out. This page carries on by itself; if you close it, the daily job finishes the rest.</p>
+        <button class="btn btn-small">Send the next batch</button>
+      </form>
+    <% } %>
+    <% if (failures.length) { %><details class="small"><summary><%= failures.length %> failed</summary><ul><% failures.forEach(f => { %><li><%= f.email %> – <%= f.detail %></li><% }) %></ul></details><% } %>
+  </section>
+<% } %>
+
+<div class="adm-grid g-side">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Preview</h2><span class="muted small">as <%= user.name.split(' ')[0] %> would see it</span></div>
+    <p class="small"><strong>Subject:</strong> <%= sample.subject %></p>
+    <iframe class="pv-frame tall" title="Announcement preview" sandbox src="/admin/broadcasts/<%= b.id %>/frame"></iframe>
+  </section>
+
+  <div class="stack-a">
+    <% if (b.status === 'draft') { %>
+      <section class="adm-card bc-send">
+        <h2>Ready?</h2>
+        <form method="post" action="/admin/broadcasts/<%= b.id %>/test"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-ghost btn-block">Send a test to me</button></form>
+        <form method="post" action="/admin/broadcasts/<%= b.id %>/send"><input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-block" <%= audienceCount ? '' : 'disabled' %> data-confirm="Email this to <%= audienceCount %> people now? This can’t be undone.">Send to <%= audienceCount %> <%= audienceCount === 1 ? 'person' : 'people' %></button></form>
+        <form method="post" action="/admin/broadcasts/<%= b.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-ghost btn-block" data-confirm="Delete this draft?">Delete draft</button></form>
+      </section>
+      <details class="adm-card" id="edit"><summary><strong>Edit draft</strong></summary>
+        <form method="post" action="/admin/broadcasts/<%= b.id %>/edit" class="form-card">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="field"><span>Who gets it</span><select name="audience"><% Object.entries(audiences).forEach(([k, a]) => { %><option value="<%= k %>" <%= b.audience === k ? 'selected' : '' %>><%= a.label %></option><% }) %></select></label>
+          <label class="field"><span>Subject line</span><input name="subject" required maxlength="150" value="<%= b.subject %>"></label>
+          <label class="field"><span>Heading</span><input name="heading" required maxlength="120" value="<%= b.heading %>"></label>
+          <label class="field"><span>Message</span><textarea name="body" rows="8" required maxlength="5000"><%= b.body %></textarea></label>
+          <label class="field"><span>Button</span><input name="button_label" maxlength="40" value="<%= b.button_label %>"></label>
+          <label class="field"><span>Button link</span><input name="button_url" maxlength="300" value="<%= b.button_url %>"></label>
+          <button class="btn btn-small">Save changes</button>
+        </form>
+      </details>
+    <% } else { %>
+      <section class="adm-card"><h2>Record</h2><p class="small muted">Sent announcements can’t be edited or deleted, so there’s always a record of what went out. Each send is in the audit log.</p></section>
+    <% } %>
+  </div>
+</div>
+<%- include('_close') %>

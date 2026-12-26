@@ -29,7 +29,7 @@ function createApp(db) {
         'default-src': ["'self'"],
         'script-src': ["'self'", 'https://sdk.cashfree.com'],
         'connect-src': ["'self'", 'https://sdk.cashfree.com', 'https://*.cashfree.com'],
-        'frame-src': ['https://*.cashfree.com'],
+        'frame-src': ["'self'", 'https://*.cashfree.com'],
         'img-src': ["'self'", 'data:', ...(config.supabase.url ? [config.supabase.url] : [])],
         'style-src': ["'self'", 'https://fonts.googleapis.com'],
         'font-src': ["'self'", 'https://fonts.gstatic.com'],
@@ -89,6 +89,17 @@ function createApp(db) {
 
   app.use((req, res, next) => {
     if (res.locals.noindex) res.set('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
+
+  // Homepage words and the announcement bar (edited in Admin → Homepage).
+  const content = require('./services/content');
+  app.use(async (req, res, next) => {
+    if (req.method === 'GET' && !/^\/(admin|cron|api|webhooks|static)(\/|$)/.test(req.path)) {
+      res.locals.site = await content.get(db).catch(() => content.DEFAULTS);
+    } else {
+      res.locals.site = content.DEFAULTS;
+    }
     next();
   });
 

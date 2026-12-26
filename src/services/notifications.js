@@ -9,6 +9,7 @@
  * emailed must not undo a payment.
  */
 const path = require('node:path');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const ejs = require('ejs');
 const config = require('../config');
 const notify = require('./notify');
@@ -18,6 +19,18 @@ const sessions = require('./sessions');
 const invites = require('./invites');
 const unclaimed = require('./unclaimed');
 const waMessages = require('./whatsapp-messages');
+const switches = require('./switches');
+
+/**
+ * Preview mode: while a preview runs (services/previews.js), email() and whatsapp() record what they
+ * would send in this list instead of sending or logging anything.
+ */
+const capture = new AsyncLocalStorage();
+
+/** The notice email as HTML. */
+function renderNotice({ eyebrow = '', heading, paragraphs = [], rows = [], button = null, after = [], footer = FOOTER, unsubscribeUrl = null }) {
+  return ejs.renderFile(NOTICE_TEMPLATE, { eyebrow, heading, paragraphs, rows, button, after, footer, unsubscribeUrl });
+}
 
 const NOTICE_TEMPLATE = path.join(config.root, 'views', 'emails', 'notice.ejs');
 const FOOTER = 'IftarParty · Iftar venues at local restaurants';
@@ -41,11 +54,19 @@ function noticeText({ heading, paragraphs = [], rows = [], button, after = [] })
 }
 
 /** Render and send one notice email, and log it. Returns the send result. */
-async function email(db, { to, subject, eyebrow = '', heading, paragraphs = [], rows = [], button = null, after = [], footer = FOOTER, kind, bookingId = null }) {
+async function email(db, { to, subject, eyebrow = '', heading, paragraphs = [], rows = [], button = null, after = [], footer = FOOTER, kind, bookingId = null, unsubscribeUrl = null }) {
+  const cap = capture.getStore();
+  if (cap) {
+    cap.push({ channel: 'email', kind, to, subject, notice: { eyebrow, heading, paragraphs, rows, button, after, footer, unsubscribeUrl } });
+    return { status: 'logged' };
+  }
   if (!deliverable(to)) return { status: 'skipped' };
   try {
-    const html = await ejs.renderFile(NOTICE_TEMPLATE, { eyebrow, heading, paragraphs, rows, button, after, footer });
-    const r = await notify.sendEmail({ to, subject, html, text: noticeText({ heading, paragraphs, rows, button, after }) });
+    if (await switches.isOff(db, 'email', kind)) return { status: 'skipped', detail: 'switched off' };
+    const html = await renderNotice({ eyebrow, heading, paragraphs, rows, button, after, footer, unsubscribeUrl });
+    const text = noticeText({ heading, paragraphs, rows, button, after }) + (unsubscribeUrl ? `\n\nUnsubscribe: ${unsubscribeUrl}` : '');
+    const headers = unsubscribeUrl ? { 'List-Unsubscribe': `<${unsubscribeUrl}>` } : undefined;
+    const r = await notify.sendEmail({ to, subject, html, text, headers });
     await invites.log(db, null, 'email', to, r, kind, bookingId);
     return r;
   } catch (err) {
@@ -60,8 +81,14 @@ async function email(db, { to, subject, eyebrow = '', heading, paragraphs = [], 
  */
 async function whatsapp(db, { key, to: raw, name, params, previewText, kind, bookingId = null }) {
   const to = require('./guestlist').normalizePhone(raw);
+  const cap = capture.getStore();
+  if (cap) {
+    cap.push({ channel: 'whatsapp', kind, key, to: to || raw || '', params });
+    return { status: 'logged' };
+  }
   if (!to || !waMessages.enabled(key)) return { status: 'skipped' };
   try {
+    if (await switches.isOff(db, 'whatsapp', key)) return { status: 'skipped', detail: 'switched off' };
     const r = await notify.sendWhatsApp({ to, name, params, previewText, ...waMessages.names(key) });
     await invites.log(db, null, 'whatsapp', to, r, kind, bookingId);
     return r;
@@ -382,5 +409,5 @@ async function remindOne(db, b) {
 }
 
 module.exports = {
-  email, whatsapp, team, priceRows, bookingConfirmed, restaurantStatus, payoutSent, requestCreated, requestResolved, sendReminders, noticeText,
+  capture, renderNotice, remindOne, email, whatsapp, team, priceRows, bookingConfirmed, restaurantStatus, payoutSent, requestCreated, requestResolved, sendReminders, noticeText,
 };
