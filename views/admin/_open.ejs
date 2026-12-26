@@ -6,7 +6,8 @@
   ['People', [['users', '/admin/users', 'Users & admins', 'users'], ['waitlist', '/admin/waitlist', 'Waitlists', 'clock']]],
   ['Insights', [['analytics', '/admin/analytics', 'Analytics', 'chart']]],
   ['Money', canFinance ? [['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['statements', '/admin/statements', 'Statements', 'doc'], ['coupons', '/admin/coupons', 'Coupons', 'tag']] : []],
-  ['Messaging', [['messages', '/admin/messages', 'Message log', 'chat']]],
+  ['Messaging', [['msgsetup', '/admin/messages/setup', 'Messages', 'bell'], ['whatsapp', '/admin/whatsapp', 'WhatsApp health', 'heart'], ['broadcasts', '/admin/broadcasts', 'Announcements', 'send'], ['messages', '/admin/messages', 'Message log', 'chat']]],
+  ['Content', [['homepage', '/admin/homepage', 'Homepage', 'home']]],
   ['Settings', [['settings', '/admin/settings', 'Platform settings', 'sliders'], ['system', '/admin/system', 'System check', 'pulse'], ['audit', '/admin/audit', 'Audit log', 'list']]],
 ].filter(([, items]) => items.length);
 const icon = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`; %>
@@ -32,6 +33,10 @@ const icon = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></
   <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></symbol>
   <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/></symbol>
   <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M7 12h3l1-2 2 4 1-2h3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 3L3 10.5l7 3 3 7.5z"/><path d="M10 13.5L21 3"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
 </svg>
 <div class="adm" data-adm>

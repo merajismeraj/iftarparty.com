@@ -165,4 +165,37 @@
 
   // Print a statement (inline onclick handlers are blocked by the CSP).
   $$('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
+
+  // Announcements: keep sending batches until done (the form re-posts itself).
+  $$('form[data-continue]').forEach((f) => setTimeout(() => f.submit(), 1200));
+
+  // Homepage editor: live preview as you type.
+  $$('form[data-homepage]').forEach((form) => {
+    const pv = (k) => document.querySelector(`[data-pv="${k}"]`);
+    const val = (n) => (form.elements[n] ? form.elements[n].value.trim() : '');
+    const update = () => {
+      const h = val('headline');
+      const w = val('highlight');
+      const head = pv('headline');
+      head.textContent = '';
+      const i = w ? h.indexOf(w) : -1;
+      if (i < 0) head.textContent = h;
+      else {
+        head.append(h.slice(0, i));
+        const em = document.createElement('em');
+        em.textContent = w;
+        head.append(em, h.slice(i + w.length));
+      }
+      ['lead', 'trust', 'rail_title', 'banner_text'].forEach((k) => { pv(k).textContent = val(k); });
+      const on = form.elements.banner_on.checked && val('banner_text');
+      pv('banner').hidden = !on;
+      const tone = (form.querySelector('input[name="banner_tone"]:checked') || {}).value || 'lemon';
+      pv('banner').className = `hp-banner tone-${tone}`;
+      const link = pv('banner_link_label');
+      link.hidden = !val('banner_link');
+      link.textContent = `${val('banner_link_label') || 'Learn more'} →`;
+    };
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+  });
 })();

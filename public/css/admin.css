@@ -507,3 +507,124 @@ a.kpi:hover { transform: translateY(-2px); box-shadow: 0 18px 40px -18px rgba(18
 .cp-state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .cp-state.ok { background: #dff7ea; color: #0f7a4c; }
 .cp-state.warn { background: #fff1d9; color: #8a5200; }
+
+/* ================= Phase 4: messages, WhatsApp health, announcements, homepage ================= */
+.msg-list, .bc-list, .err-list, .setup-list { list-style: none; margin: 0; padding: 0; }
+.msg { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 14px 4px; border-top: 1px solid var(--line-a); }
+.msg:first-child { border-top: 0; }
+.msg.is-off .msg-title strong { color: var(--muted-a); }
+.msg-main { min-width: 0; flex: 1; }
+.msg-main p { margin: 4px 0 0; }
+.msg-title { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.msg-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.msg-state { font-size: .8rem; font-weight: 700; color: var(--muted-a); min-width: 64px; text-align: right; }
+.msg.is-on .msg-state { color: #0f7a4c; }
+.msg-state.lock { color: var(--muted-a) !important; }
+
+/* Toggle switch (a real button inside a form, so it works without JS) */
+.switch { position: relative; width: 46px; height: 26px; border-radius: 999px; border: 0; padding: 0; cursor: pointer; background: #cfdcdc; transition: background .2s; }
+.switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.switch.on { background: var(--n2); }
+.switch.on span { transform: translateX(20px); background: var(--lemon); }
+.switch:focus-visible { outline: 3px solid var(--lemon); outline-offset: 2px; }
+
+/* WhatsApp bubble */
+.wa-peek summary { cursor: pointer; color: var(--teal-2); font-size: .85rem; font-weight: 600; margin-top: 6px; }
+.wa-phone { margin-top: 10px; padding: 16px; border-radius: 16px; background: #e5ddd5; background-image: radial-gradient(rgba(0,0,0,.035) 1px, transparent 1px); background-size: 14px 14px; }
+.wa-phone.tall { min-height: 260px; }
+.wa-bubble { position: relative; max-width: 420px; padding: 9px 12px 22px; border-radius: 4px 12px 12px 12px; background: #fff; color: #111; font-size: .9rem; line-height: 1.45; white-space: pre-wrap; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
+.wa-time { position: absolute; right: 10px; bottom: 5px; font-size: .68rem; color: #53bdeb; }
+
+/* Previews */
+.pv-pick { min-width: 280px; }
+.pv-pick .field { margin: 0; }
+.pv-tabs { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0 0 18px; }
+.pv-tabs a { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--line-a); background: #fff; color: inherit; text-decoration: none; }
+.pv-tabs a span { font-size: .78rem; color: var(--muted-a); }
+.pv-tabs a.on { border-color: var(--n2); background: linear-gradient(135deg, #eefafa, #fffde8); box-shadow: 0 6px 18px rgba(11,82,88,.12); }
+.pv-grid { display: grid; gap: 18px; }
+@media (min-width: 1100px) { .pv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pv-h { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.pv-h > div { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pv-h strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-ch { flex: none; padding: 4px 10px; border-radius: 999px; font-size: .75rem; font-weight: 800; }
+.pv-email { background: #e6f1ff; color: #1d4f91; }
+.pv-whatsapp { background: #dcf8e6; color: #0f6b3a; }
+.pv-state { flex: none; font-size: .78rem; font-weight: 700; color: #0f7a4c; }
+.pv-off { opacity: .6; }
+.pv-off .pv-state { color: #8a5200; }
+.pv-frame { display: block; width: 100%; height: 560px; border: 1px solid var(--line-a); border-radius: 14px; background: #fbf7f1; }
+.pv-frame.tall { height: 680px; }
+
+/* WhatsApp health */
+.wa-hero { display: flex; gap: 16px; align-items: center; padding: 22px 24px; border-radius: 22px; margin-bottom: 18px; color: #fff; background: linear-gradient(135deg, var(--n1), var(--n2)); }
+.wa-hero h2 { margin: 0; font: 800 1.5rem var(--display); }
+.wa-hero p { margin: 4px 0 0; opacity: .85; }
+.wa-dot { width: 18px; height: 18px; flex: none; border-radius: 50%; background: #39d98a; box-shadow: 0 0 0 6px rgba(57,217,138,.25); animation: wa-pulse 2s infinite; }
+.wa-warn { background: linear-gradient(135deg, #5a3a00, #a86400); }
+.wa-warn .wa-dot { background: #ffc94a; box-shadow: 0 0 0 6px rgba(255,201,74,.3); }
+.wa-off { background: linear-gradient(135deg, #3a4545, #5d6b6b); }
+.wa-off .wa-dot { background: #c9d2d2; box-shadow: none; animation: none; }
+@keyframes wa-pulse { 50% { box-shadow: 0 0 0 11px rgba(57,217,138,0); } }
+@media (prefers-reduced-motion: reduce) { .wa-dot { animation: none; } }
+.err-list li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-a); font-size: .88rem; word-break: break-word; }
+.err-list li:first-child { border-top: 0; }
+.err-n { flex: none; min-width: 36px; font-weight: 800; color: #b3261e; }
+.setup-list { columns: 2 220px; column-gap: 18px; }
+.setup-list li { display: flex; gap: 8px; align-items: center; padding: 5px 0; break-inside: avoid; font-size: .88rem; }
+.setup-list li .muted { margin-left: auto; }
+.sdot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.sdot.ok { background: #1fa868; }
+.sdot.warn { background: #e0a100; }
+.sdot.off { background: #c3cccc; }
+
+/* Announcements */
+.bc-list li a { display: flex; gap: 12px; align-items: flex-start; padding: 12px 8px; margin: 0 -8px; border-radius: 12px; color: inherit; text-decoration: none; }
+.bc-list li a:hover { background: #f2f8f8; }
+.bc-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.bc-state { flex: none; padding: 3px 10px; border-radius: 999px; font-size: .75rem; font-weight: 800; }
+.bc-draft { background: #eef2f2; color: #455; }
+.bc-sending { background: #fff1d9; color: #8a5200; }
+.bc-sent { background: #dff7ea; color: #0f7a4c; }
+.aud-pick { border: 0; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.aud-pick legend { margin-bottom: 6px; font-weight: 600; }
+.aud { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line-a); cursor: pointer; }
+.aud span { display: flex; flex-direction: column; }
+.aud:has(input:checked) { border-color: var(--n2); background: linear-gradient(135deg, #eefafa, #fffde8); }
+.form-card .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bc-send { display: grid; gap: 10px; }
+.bc-send h2 { margin: 0; }
+.bc-progress .funnel-bar { height: 12px; margin: 14px 0; }
+
+/* Homepage editor */
+.hp-preview { border-radius: 22px; overflow: hidden; border: 1px solid var(--line-a); background: #fff; box-shadow: 0 18px 40px rgba(11,82,88,.12); position: sticky; top: 90px; }
+.hp-browser { display: flex; gap: 6px; align-items: center; padding: 10px 14px; background: #f1f5f5; border-bottom: 1px solid var(--line-a); }
+.hp-browser span { width: 10px; height: 10px; border-radius: 50%; background: #d8e0e0; }
+.hp-browser em { margin-left: 10px; font-style: normal; font-size: .78rem; color: var(--muted-a); padding: 3px 12px; border-radius: 999px; background: #fff; }
+.hp-hero { padding: 34px 28px 30px; text-align: center; color: #fff; background: radial-gradient(circle at 80% 0%, rgba(245,236,58,.18), transparent 45%), linear-gradient(160deg, #0b3a3e, #0f6f76); }
+.hp-brand { display: inline-block; margin-bottom: 18px; font: 800 .95rem var(--display); color: var(--lemon); }
+.hp-hero h2 { margin: 0; font: 800 clamp(1.6rem, 3vw, 2.3rem)/1.1 var(--display); letter-spacing: -.02em; }
+.hp-hero h2 em { font-style: normal; color: var(--lemon); }
+.hp-hero p { margin: 10px auto 0; max-width: 420px; opacity: .9; }
+.hp-planner { display: grid; gap: 8px; max-width: 320px; margin: 20px auto 0; padding: 16px; border-radius: 18px; background: #fff; color: var(--ink-a); text-align: left; font-weight: 700; font-size: .85rem; }
+.hp-planner i { display: block; height: 30px; border-radius: 10px; background: #eef3f3; }
+.hp-planner b { display: block; padding: 8px; border-radius: 10px; text-align: center; background: var(--lemon); }
+.hp-hero .hp-trust { font-size: .78rem; opacity: .75; }
+.hp-rail { padding: 16px 20px 20px; }
+.hp-rail div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.hp-rail i { display: block; height: 70px; border-radius: 12px; background: linear-gradient(135deg, #e5eeee, #f6f9f9); }
+.hp-banner { padding: 9px 14px; font-size: .85rem; font-weight: 600; text-align: center; }
+.hp-banner a { text-decoration: underline; color: inherit; }
+.hp-banner.tone-lemon, .tone.tone-lemon span { background: #f5ec3a; color: #10282a; }
+.hp-banner.tone-teal, .tone.tone-teal span { background: #0f6f76; color: #fff; }
+.hp-banner.tone-rose, .tone.tone-rose span { background: #ffd9cc; color: #5a1f0d; }
+.hp-sep { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-a); }
+.tone-pick { border: 0; padding: 0; margin: 0 0 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+.tone-pick legend { margin-bottom: 6px; font-weight: 600; }
+.tone { cursor: pointer; }
+.tone input { position: absolute; opacity: 0; }
+.tone span { display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: .82rem; font-weight: 700; border: 2px solid transparent; }
+.tone input:checked + span { border-color: var(--ink-a); }
+.tone input:focus-visible + span { outline: 3px solid var(--teal); outline-offset: 2px; }
+@media (max-width: 1099px) { .hp-preview { position: static; } }
+.wa-hero h2, .hp-hero h2 { color: #fff; }

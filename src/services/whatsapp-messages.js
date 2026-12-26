@@ -123,4 +123,16 @@ function enabled(key) {
   return provider === 'meta' ? Boolean(m.template()) : Boolean(m.campaign() || m.template());
 }
 
-module.exports = { MESSAGES, byKey, names, enabled, WORDING, sampleMessage };
+/** The message text a recipient sees: the wording with {{n}} filled from params. */
+function render(key, params = []) {
+  const m = byKey[key];
+  return m ? m.wording.replace(/\{\{(\d+)\}\}/g, (_, n) => String(params[Number(n) - 1] ?? '')) : '';
+}
+
+/** Has this message got a template (Meta) or campaign (AiSensy) name? */
+function configured(key) {
+  const m = byKey[key];
+  return Boolean(m.core || m.template() || m.campaign());
+}
+
+module.exports = { MESSAGES, byKey, names, enabled, configured, render, WORDING, sampleMessage };

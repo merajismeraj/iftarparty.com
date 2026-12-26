@@ -188,6 +188,24 @@ module.exports = (db) => {
   router.get('/privacy', (req, res) => res.render('legal/privacy', { title: 'Privacy Policy', legal: config.legal, holdMinutes: config.holdMinutes }));
   router.get('/about', (req, res) => res.render('legal/about', { title: 'About and contact', legal: config.legal }));
   router.get('/contact', (req, res) => res.redirect(301, '/about'));
+  // One-click unsubscribe from announcement emails (the link carries a signed token, no sign-in needed).
+  const broadcasts = require('../services/broadcasts');
+  const unsubUser = async (req) => (broadcasts.validToken(req.params.id, req.params.token)
+    ? db.prepare('SELECT id, name, email, email_opt_out FROM users WHERE id = ?').get(Number(req.params.id)) : null);
+  router.get('/unsubscribe/:id/:token', async (req, res) => {
+    const u = await unsubUser(req);
+    if (!u) return res.status(404).render('error', { title: 'Link not valid', message: 'This unsubscribe link isn’t valid. Reply to any of our emails and we’ll take you off the list.' });
+    res.set('X-Robots-Tag', 'noindex');
+    res.render('unsubscribe', { title: 'Email preferences', u, done: false });
+  });
+  router.post('/unsubscribe/:id/:token', async (req, res) => {
+    const u = await unsubUser(req);
+    if (!u) return res.status(404).render('error', { title: 'Link not valid', message: 'This unsubscribe link isn’t valid.' });
+    const off = req.body.resubscribe ? 0 : 1;
+    await db.prepare('UPDATE users SET email_opt_out = ? WHERE id = ?').run(off, u.id);
+    res.render('unsubscribe', { title: 'Email preferences', u: { ...u, email_opt_out: off }, done: true });
+  });
+
   router.get('/terms', (req, res) => res.render('legal/terms', { title: 'Terms of Service', legal: config.legal, holdMinutes: config.holdMinutes }));
 
   router.get('/', async (req, res) => {

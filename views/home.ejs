@@ -6,8 +6,9 @@
 %>
 <section class="plan">
   <div class="wrap plan-wrap">
-    <h1>Plan your <em>Iftar</em> party</h1>
-    <p class="lead">You focus on the guest, we take care of the rest!</p>
+    <% const hpi = site.highlight ? site.headline.indexOf(site.highlight) : -1; const hp = hpi < 0 ? [site.headline, '', ''] : [site.headline.slice(0, hpi), site.highlight, site.headline.slice(hpi + site.highlight.length)]; %>
+    <h1><%= hp[0] %><% if (hp[1]) { %><em><%= hp[1] %></em><% } %><%= hp[2] %></h1>
+    <% if (site.lead) { %><p class="lead"><%= site.lead %></p><% } %>
 
     <form class="planner" method="get" action="/search" data-planner data-currency="<%= currency %>">
       <ol class="plan-progress" aria-hidden="true"><li class="on"></li><li></li></ol>
@@ -56,14 +57,14 @@
       </fieldset>
     </form>
 
-    <p class="plan-trust small">Pay online · Venue reserved instantly · WhatsApp &amp; email invites</p>
+    <% if (site.trust) { %><p class="plan-trust small"><%= site.trust %></p><% } %>
   </div>
 </section>
 
 <% if (showcase.length) { %>
   <section class="rail-sec" aria-label="Restaurants on IftarParty">
     <div class="wrap">
-      <div class="rail-head"><div><h2 class="home-h2">Restaurants on IftarParty</h2><p class="muted small"><%= liveCount %> bookable now<%= showcase.length > liveCount ? ` · ${showcase.length - liveCount} coming soon` : '' %></p></div><a href="/search" class="btn btn-small btn-ghost">See all</a></div>
+      <div class="rail-head"><div><h2 class="home-h2"><%= site.rail_title %></h2><p class="muted small"><%= liveCount %> bookable now<%= showcase.length > liveCount ? ` · ${showcase.length - liveCount} coming soon` : '' %></p></div><a href="/search" class="btn btn-small btn-ghost">See all</a></div>
     </div>
     <div class="rail" tabindex="0">
       <% showcase.forEach((r) => { %><%- include('partials/rest-card', { r }) %><% }) %>

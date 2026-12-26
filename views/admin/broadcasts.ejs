@@ -1,0 +1,39 @@
+<%- include('_open') %>
+<% const f = form || {}; %>
+<div class="adm-head"><div><p class="adm-kicker">Messaging</p><h1>Announcements</h1>
+  <p class="muted">Email news to hosts or restaurant partners: a Ramadan offer, a new city, a change in how things work. Every email has an unsubscribe link, and people who unsubscribed are left out.</p></div></div>
+
+<div class="adm-grid g-side">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Sent and drafts</h2></div>
+    <% if (!rows.length) { %><div class="adm-empty"><span class="adm-empty-moon" aria-hidden="true"></span><p>No announcements yet.</p></div><% } %>
+    <ul class="bc-list"><% rows.forEach(b => { const pct = b.total ? Math.round(100 * b.sent_n / b.total) : 0; %>
+      <li><a href="/admin/broadcasts/<%= b.id %>">
+        <span class="bc-state bc-<%= b.status %>"><%= b.status === 'draft' ? 'Draft' : b.status === 'sending' ? 'Sending' : 'Sent' %></span>
+        <span class="bc-main"><strong><%= b.subject %></strong><span class="small muted"><%= audiences[b.audience].label %> · <%= b.status === 'draft' ? `by ${b.author || '—'}` : `${b.sent_n} of ${b.total} delivered` %> · <%= (b.sent_at || b.created_at).slice(0, 10) %></span>
+          <% if (b.status !== 'draft') { %><span class="funnel-bar thin"><i data-w="<%= pct %>"></i></span><% } %></span>
+      </a></li>
+    <% }) %></ul>
+  </section>
+
+  <form class="adm-card form-card" method="post" action="/admin/broadcasts" id="new">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="adm-card-h"><h2>New announcement</h2></div>
+    <fieldset class="aud-pick"><legend class="small">Who gets it</legend>
+      <% Object.entries(audiences).forEach(([k, a], i) => { %>
+        <label class="aud"><input type="radio" name="audience" value="<%= k %>" <%= (f.audience || 'admins') === k ? 'checked' : '' %>><span><strong><%= a.label %></strong><span class="small muted"><%= counts[k] %> people · <%= a.blurb %></span></span></label>
+      <% }) %>
+    </fieldset>
+    <label class="field"><span>Subject line</span><input name="subject" required maxlength="150" value="<%= f.subject || '' %>" placeholder="Ramadan bookings are open"></label>
+    <label class="field"><span>Heading</span><input name="heading" required maxlength="120" value="<%= f.heading || '' %>" placeholder="Book your Iftar before the best dates go"></label>
+    <label class="field"><span>Message</span><textarea name="body" rows="7" required maxlength="5000" placeholder="Assalamu Alaikum {first_name},&#10;&#10;Leave a blank line between paragraphs."><%= f.body || '' %></textarea>
+      <small class="muted">Write {first_name} to greet each person by name.</small></label>
+    <div class="row-2">
+      <label class="field"><span>Button <span class="muted">(optional)</span></span><input name="button_label" maxlength="40" value="<%= f.button_label || '' %>" placeholder="Find a venue"></label>
+      <label class="field"><span>Button link</span><input name="button_url" maxlength="300" value="<%= f.button_url || '' %>" placeholder="/search"></label>
+    </div>
+    <button class="btn">Save draft and preview</button>
+    <p class="small muted">Nothing is sent yet. WhatsApp announcements need an approved marketing template and opt-in, so run those from AiSensy.</p>
+  </form>
+</div>
+<%- include('_close') %>

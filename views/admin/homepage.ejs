@@ -1,0 +1,48 @@
+<%- include('_open') %>
+<% const hpi = c.highlight ? c.headline.indexOf(c.highlight) : -1; const hp = hpi < 0 ? [c.headline, '', ''] : [c.headline.slice(0, hpi), c.highlight, c.headline.slice(hpi + c.highlight.length)]; %>
+<div class="adm-head"><div><p class="adm-kicker">Content</p><h1>Homepage</h1>
+  <p class="muted">Change the words on iftarparty.com and put an announcement bar on every public page. The preview updates as you type.</p></div>
+  <a class="btn btn-small btn-ghost" href="/" target="_blank" rel="noopener">Open homepage ↗</a></div>
+
+<div class="adm-grid g-side hp-grid">
+  <div class="stack-a">
+    <div class="hp-preview" aria-label="Preview">
+      <div class="hp-banner tone-<%= c.banner_tone %>" data-pv="banner" <%= c.banner_on && c.banner_text ? '' : 'hidden' %>><span data-pv="banner_text"><%= c.banner_text %></span> <a data-pv="banner_link_label" <%= c.banner_link ? '' : 'hidden' %>><%= c.banner_link_label || 'Learn more' %> →</a></div>
+      <div class="hp-browser"><span></span><span></span><span></span><em>iftarparty.com</em></div>
+      <div class="hp-hero">
+        <span class="hp-brand">iftarparty.com</span>
+        <h2 data-pv="headline"><%= hp[0] %><% if (hp[1]) { %><em><%= hp[1] %></em><% } %><%= hp[2] %></h2>
+        <p data-pv="lead"><%= c.lead %></p>
+        <div class="hp-planner"><span>How many guests, and when?</span><i></i><i></i><b>Next</b></div>
+        <p class="hp-trust" data-pv="trust"><%= c.trust %></p>
+      </div>
+      <div class="hp-rail"><strong data-pv="rail_title"><%= c.rail_title %></strong><div><i></i><i></i><i></i><i></i></div></div>
+    </div>
+  </div>
+
+  <form class="adm-card form-card" method="post" action="/admin/homepage" data-homepage>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <div class="adm-card-h"><h2>Hero</h2></div>
+    <label class="field"><span>Headline</span><input name="headline" required maxlength="80" value="<%= c.headline %>"></label>
+    <label class="field"><span>Highlighted word <span class="muted">(shown in colour, must be in the headline)</span></span><input name="highlight" maxlength="40" value="<%= c.highlight %>"></label>
+    <label class="field"><span>Line under it</span><input name="lead" maxlength="160" value="<%= c.lead %>"></label>
+    <label class="field"><span>Small print under the planner</span><input name="trust" maxlength="160" value="<%= c.trust %>"></label>
+    <label class="field"><span>Restaurant row title</span><input name="rail_title" maxlength="60" value="<%= c.rail_title %>"></label>
+
+    <div class="adm-card-h hp-sep"><h2>Announcement bar</h2></div>
+    <label class="check"><input type="checkbox" name="banner_on" <%= c.banner_on ? 'checked' : '' %>> Show it on every public page</label>
+    <label class="field"><span>Text</span><input name="banner_text" maxlength="160" value="<%= c.banner_text %>" placeholder="Ramadan 2027 dates are open – use RAMADAN50 for half off the service fee"></label>
+    <div class="row-2">
+      <label class="field"><span>Link <span class="muted">(optional)</span></span><input name="banner_link" maxlength="300" value="<%= c.banner_link %>" placeholder="/search"></label>
+      <label class="field"><span>Link text</span><input name="banner_link_label" maxlength="40" value="<%= c.banner_link_label %>" placeholder="Find a venue"></label>
+    </div>
+    <fieldset class="tone-pick"><legend class="small">Colour</legend>
+      <% tones.forEach(t => { %><label class="tone tone-<%= t %>"><input type="radio" name="banner_tone" value="<%= t %>" <%= c.banner_tone === t ? 'checked' : '' %>><span><%= t[0].toUpperCase() + t.slice(1) %></span></label><% }) %>
+    </fieldset>
+    <div class="btn-row">
+      <button class="btn">Save and publish</button>
+      <button class="btn btn-small btn-ghost" name="reset" value="1" formnovalidate data-confirm="Go back to the original homepage words and remove the announcement?">Reset to original</button>
+    </div>
+  </form>
+</div>
+<%- include('_close') %>

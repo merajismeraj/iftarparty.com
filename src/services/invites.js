@@ -93,7 +93,7 @@ async function sendOne(db, booking, guest) {
       await db.prepare('UPDATE guests SET email_status = ? WHERE id = ?').run(r.status, guest.id);
     })());
   }
-  if (guest.phone) {
+  if (guest.phone && !(await require('./switches').isOff(db, 'whatsapp', 'invite'))) {
     tasks.push((async () => {
       const r = await notify.sendWhatsApp({ to: guest.phone, name: guest.name, params: invite.whatsappParams, previewText: invite.text });
       await log(db, guest.id, 'whatsapp', guest.phone, r, 'invite', booking.id);
@@ -166,7 +166,7 @@ async function sendCancellations(db, booking, concurrency = 5) {
         await log(db, guest.id, 'email', guest.email, await notify.sendEmail({ to: guest.email, subject: notice.subject, html, text: notice.text }), 'cancellation', booking.id);
       })());
     }
-    if (guest.phone) {
+    if (guest.phone && !(await require('./switches').isOff(db, 'whatsapp', 'cancel'))) {
       tasks.push((async () => {
         const r = await notify.sendWhatsApp({ to: guest.phone, name: guest.name, params: notice.whatsappParams, previewText: notice.text, template: config.whatsapp.cancelTemplateName });
         await log(db, guest.id, 'whatsapp', guest.phone, r, 'cancellation', booking.id);
