@@ -25,7 +25,8 @@
       <% addons.forEach(a => { %><div><span><%= a.name %><%= a.pricing === 'per_guest' ? ` (${a.quantity} × ${money.format(a.unit_price, b.currency)})` : '' %></span><span><%= money.format(a.total, b.currency) %></span></div><% }) %>
       <div><span>Venue fee</span><span><%= money.format(b.hire_fee, b.currency) %></span></div>
       <% if (b.extra_time_total) { %><div><span>Extra time</span><span><%= money.format(b.extra_time_total, b.currency) %></span></div><% } %>
-      <% if (canFinance) { %><div><span>Platform fee</span><span><%= money.format(b.platform_fee, b.currency) %></span></div><% } else { %><div><span>Service fee</span><span>·</span></div><% } %>
+      <% if (Number(b.discount_amount)) { %><div><span>Coupon <%= b.coupon_code %></span><span>−<%= money.format(b.discount_amount, b.currency) %></span></div><% } %>
+      <% if (canFinance) { %><div><span>Platform fee<%= Number(b.discount_amount) ? ' (after coupon)' : '' %></span><span><%= money.format(b.platform_fee, b.currency) %></span></div><% } else { %><div><span>Service fee</span><span>·</span></div><% } %>
       <div class="total"><span>Total</span><span><%= money.format(b.total_amount, b.currency) %></span></div>
     </div>
     <% if (canFinance) { %><dl class="kv">

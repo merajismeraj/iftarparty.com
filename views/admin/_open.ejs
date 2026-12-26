@@ -4,7 +4,8 @@
   ['Operations', [['bookings', '/admin/bookings', 'Bookings', 'list', locals.requestQueue], ['calendar', '/admin/calendar', 'Calendar', 'calendar']]],
   ['Marketplace', [['restaurants', '/admin/restaurants', 'Restaurants', 'store', locals.pendingCount], ['reviews', '/admin/reviews', 'Reviews', 'star', locals.reviewQueue]]],
   ['People', [['users', '/admin/users', 'Users & admins', 'users'], ['waitlist', '/admin/waitlist', 'Waitlists', 'clock']]],
-  ['Money', canFinance ? [['payouts', '/admin/payouts', 'Payouts', 'wallet']] : []],
+  ['Insights', [['analytics', '/admin/analytics', 'Analytics', 'chart']]],
+  ['Money', canFinance ? [['payouts', '/admin/payouts', 'Payouts', 'wallet'], ['statements', '/admin/statements', 'Statements', 'doc'], ['coupons', '/admin/coupons', 'Coupons', 'tag']] : []],
   ['Messaging', [['messages', '/admin/messages', 'Message log', 'chat']]],
   ['Settings', [['settings', '/admin/settings', 'Platform settings', 'sliders'], ['system', '/admin/system', 'System check', 'pulse'], ['audit', '/admin/audit', 'Audit log', 'list']]],
 ].filter(([, items]) => items.length);
@@ -28,6 +29,9 @@ const icon = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></
   <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/></symbol>
 </svg>
 <div class="adm" data-adm>
@@ -43,7 +47,7 @@ const icon = (n) => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></
     </nav>
     <div class="adm-me">
       <div class="adm-avatar" aria-hidden="true"><%= (user.name || '?').trim().charAt(0).toUpperCase() %></div>
-      <div class="adm-me-txt"><strong><%= user.name %></strong><span><%= canFinance ? 'Super admin' : 'Admin' %></span></div>
+      <div class="adm-me-txt"><strong><%= user.name %></strong><span><%= locals.adminRoleLabel || 'Admin' %></span></div>
       <div class="adm-me-links">
         <a href="/" title="View site" aria-label="View site"><%- icon('globe') %></a>
         <a href="/account/password" title="Password" aria-label="Change password"><%- icon('key') %></a>

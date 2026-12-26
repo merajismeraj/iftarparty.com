@@ -14,6 +14,7 @@ const reviews = require('../services/reviews');
 const packages = require('../services/packages');
 const settings = require('../services/settings');
 const notifications = require('../services/notifications');
+const coupons = require('../services/coupons');
 
 
 function csvCell(v) {
@@ -65,6 +66,24 @@ module.exports = (db) => {
     if (b.status === 'confirmed') return res.redirect(`/bookings/${b.id}`);
     const expired = b.status !== 'pending_payment' || b.hold_expires_at <= new Date().toISOString();
     res.render('host/checkout', { title: 'Review & pay', b, expired, addons: await svc.bookingAddons(db, b.id), dishes: await packages.bookingSelection(db, b.id) });
+  });
+
+  // Add or remove a coupon on the checkout page, before payment starts.
+  router.post('/bookings/:id/coupon', host, async (req, res) => {
+    const b = await ownBooking(req, res);
+    if (!b) return;
+    try {
+      if (req.body.remove) {
+        if (await coupons.remove(db, b.id)) req.flash('info', 'Coupon removed.');
+      } else {
+        const { coupon, discount } = await coupons.apply(db, b.id, req.body.code, svc.todayISO());
+        req.flash('success', `${coupon.code} applied – you save ${require('../services/money').format(discount, b.currency)}.`);
+      }
+    } catch (err) {
+      if (!(err instanceof coupons.CouponError)) throw err;
+      req.flash('error', err.message);
+    }
+    res.redirect(`/bookings/${b.id}/checkout`);
   });
 
   router.post('/bookings/:id/pay', host, async (req, res) => {

@@ -211,7 +211,7 @@ async function getDetailed(db, bookingId) {
       `SELECT b.*, v.name AS venue_name, v.restaurant_id, r.name AS restaurant_name, r.address, r.area, r.city,
               r.phone AS restaurant_phone, m.name AS menu_name, m.items AS menu_items, m.diet, m.kind AS menu_kind,
               u.name AS host_name, u.email AS host_email, u.phone AS host_phone,
-              vu.label AS unit_label, vu.kind AS unit_kind, vu.seats AS unit_seats,
+              vu.label AS unit_label, vu.kind AS unit_kind, vu.seats AS unit_seats, cp.code AS coupon_code,
               (SELECT filename FROM venue_images WHERE venue_id = v.id ORDER BY sort_order, id LIMIT 1) AS image
        FROM bookings b
        JOIN venues v ON v.id = b.venue_id
@@ -219,6 +219,7 @@ async function getDetailed(db, bookingId) {
        JOIN menus m ON m.id = b.menu_id
        JOIN users u ON u.id = b.host_id
        LEFT JOIN venue_units vu ON vu.id = b.unit_id
+       LEFT JOIN coupons cp ON cp.id = b.coupon_id
        WHERE b.id = ?`
     )
     .get(bookingId);

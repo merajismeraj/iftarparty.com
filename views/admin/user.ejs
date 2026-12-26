@@ -4,7 +4,7 @@
   <div class="profile-av" aria-hidden="true"><%= (u.name || '?').trim().charAt(0).toUpperCase() %></div>
   <div class="profile-main">
     <h1><%= u.name %> <%- include('_status', { s: u.status }) %></h1>
-    <p class="profile-tags"><span class="tag tag-<%= u.role %>"><%= isSuper ? 'super admin' : u.role %></span>
+    <p class="profile-tags"><span class="tag tag-<%= u.role %>"><%= isSuper ? 'super admin' : u.role === 'admin' ? `${(ADMIN_ROLES[u.admin_role] || ADMIN_ROLES.ops).label} admin` : u.role %></span>
       <span class="tag <%= u.email_verified_at ? 'tag-ok' : 'tag-warn' %>"><%= u.email_verified_at ? 'email verified' : 'email not verified' %></span>
       <span class="tag"><%= u.password_hash ? 'password' : 'Google sign-in only' %></span></p>
     <p class="profile-contact"><a href="mailto:<%= u.email %>"><%= u.email %></a><% if (u.phone) { %> · <a href="tel:<%= u.phone %>"><%= u.phone %></a> · <a href="https://wa.me/<%= String(u.phone).replace(/\D/g, '') %>" rel="noopener" target="_blank">WhatsApp</a><% } %></p>
@@ -29,6 +29,20 @@
   <% if (canFinance) { %><div class="kpi"><span class="kpi-l">Spent</span><span class="kpi-n"><%= money.format(stats.spent) %></span><span class="kpi-s">confirmed bookings</span></div><% } %>
   <div class="kpi"><span class="kpi-l">Reviews</span><span class="kpi-n"><%= reviewsBy.length %></span><span class="kpi-s"><%= reviewsBy.filter(r => r.status === 'approved').length %> published</span></div>
 </div>
+<% } %>
+
+<% if (u.role === 'admin' && !isSuper) { %>
+<section class="adm-card roles" id="role">
+  <div class="adm-card-h"><h2>Admin role</h2><span class="muted small"><%= isSuperAdmin ? 'Only you, the super admin, can change this' : 'Set by the super admin' %></span></div>
+  <form method="post" action="/admin/users/<%= u.id %>/role" class="role-pick">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <% Object.entries(ADMIN_ROLES).forEach(([k, r]) => { %>
+      <label class="role-opt"><input type="radio" name="admin_role" value="<%= k %>" <%= (u.admin_role || 'ops') === k ? 'checked' : '' %> <%= isSuperAdmin && u.id !== user.id ? '' : 'disabled' %>>
+        <span><strong><%= r.label %></strong><span class="small muted"><%= r.blurb %></span></span></label>
+    <% }) %>
+    <% if (isSuperAdmin && u.id !== user.id) { %><button class="btn btn-small" data-confirm="Change <%= u.name %>’s admin role?">Save role</button><% } %>
+  </form>
+</section>
 <% } %>
 
 <div class="two-col">

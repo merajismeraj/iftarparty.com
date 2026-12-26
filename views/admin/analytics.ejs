@@ -1,0 +1,74 @@
+<%- include('_open') %>
+<% const m = (v) => money.format(v); const sessionsName = { iftar: 'Iftar only', iftar_dinner: 'Iftar & Dinner', dinner: 'Dinner only' }; %>
+<div class="adm-head">
+  <div><p class="adm-kicker">Insights</p><h1>Analytics</h1><p class="muted"><%= range.label %> · confirmed bookings by payment date (IST)</p></div>
+  <nav class="seg" aria-label="Range"><% Object.entries(ranges).forEach(([k, r]) => { %><a class="btn btn-small <%= k === key ? '' : 'btn-ghost' %>" href="?range=<%= k %>" <%= k === key ? 'aria-current=page' : '' %>><%= k === '30d' ? '30 days' : k === '90d' ? '13 weeks' : '12 months' %></a><% }) %></nav>
+</div>
+
+<div class="kpis kpis-4">
+  <% if (finance) { %>
+    <div class="kpi"><span class="kpi-l">Gross bookings (GMV)</span><span class="kpi-n"><%= m(totals.gmv) %></span><span class="kpi-s">avg <%= m(Math.round(facts.avg_value)) %> per booking</span></div>
+    <div class="kpi kpi-ok"><span class="kpi-l">Platform revenue</span><span class="kpi-n"><%= m(totals.fees) %></span><span class="kpi-s"><%= totals.discounts ? `after ${m(totals.discounts)} in coupons` : 'service fees kept' %></span></div>
+  <% } %>
+  <div class="kpi"><span class="kpi-l">Confirmed bookings</span><span class="kpi-n"><%= totals.bookings %></span><span class="kpi-s"><%= facts.hosts %> host<%= facts.hosts === 1 ? '' : 's' %> · <%= facts.repeat %> booked again (all time)</span></div>
+  <div class="kpi"><span class="kpi-l">Average party</span><span class="kpi-n"><%= Math.round(facts.avg_guests) %> guests</span><span class="kpi-s">booked <%= Math.round(facts.lead_days) %> days ahead on average</span></div>
+  <% if (!finance) { %>
+    <div class="kpi"><span class="kpi-l">Cancelled after paying</span><span class="kpi-n"><%= facts.cancelRate %>%</span><span class="kpi-s">of paid bookings</span></div>
+    <div class="kpi"><span class="kpi-l">Holds that lapsed</span><span class="kpi-n"><%= facts.expired %></span><span class="kpi-s">never paid</span></div>
+  <% } %>
+</div>
+
+<div class="adm-grid g2">
+  <% if (finance) { %>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Gross bookings</h2><span class="muted small">per <%= range.unit %></span></div>
+    <%- include('_bars', { title: 'Gross bookings', points: buckets.map(b => ({ label: b.label, value: b.gmv, text: m(b.gmv) })) }) %>
+  </section>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Platform revenue</h2><span class="muted small">per <%= range.unit %>, after coupons</span></div>
+    <%- include('_bars', { title: 'Platform revenue', points: buckets.map(b => ({ label: b.label, value: b.fees, text: m(b.fees) })) }) %>
+  </section>
+  <% } %>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Confirmed bookings</h2><span class="muted small">per <%= range.unit %></span></div>
+    <%- include('_bars', { title: 'Confirmed bookings', points: buckets.map(b => ({ label: b.label, value: b.bookings, text: String(b.bookings) })) }) %>
+  </section>
+
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Booking funnel</h2><span class="muted small">holds placed in this range</span></div>
+    <ol class="funnel">
+      <% funnel.forEach(([label, n, hint], i) => { const top = funnel[0][1] || 1; const prev = i ? funnel[i - 1][1] : n; %>
+        <li title="<%= hint %>">
+          <div class="funnel-row"><span class="funnel-l"><%= label %></span><span class="funnel-n"><%= n %></span><span class="funnel-p muted small"><%= i ? (prev ? `${Math.min(100, Math.round((100 * n) / prev))}% of previous` : '—') : '' %></span></div>
+          <span class="funnel-bar"><i data-w="<%= Math.round((100 * n) / top) %>"></i></span>
+        </li>
+      <% }) %>
+    </ol>
+    <p class="small muted"><%= facts.invited %> of <%= facts.confirmedHeld %> confirmed bookings have invited guests · <%= facts.cancelRate %>% of paid bookings were cancelled · <%= facts.expired %> holds lapsed without payment.</p>
+  </section>
+</div>
+
+<div class="adm-grid g3">
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>Top restaurants</h2><a href="/admin/restaurants">All →</a></div>
+    <% if (!topRestaurants.length) { %><p class="muted small">No confirmed bookings in this range.</p><% } %>
+    <ol class="rank"><% topRestaurants.forEach((r, i) => { const top = Number((finance ? topRestaurants[0].gmv : topRestaurants[0].bookings)) || 1; const v = Number(finance ? r.gmv : r.bookings); %>
+      <li><a href="/admin/restaurants/<%= r.id %>"><span class="rank-n"><%= i + 1 %></span><span class="rank-main"><strong><%= r.name %></strong><span class="muted small"><%= r.city %> · <%= r.bookings %> booking<%= r.bookings === 1 ? '' : 's' %> · <%= r.guests %> guests</span><span class="funnel-bar thin"><i data-w="<%= Math.round(100 * v / top) %>"></i></span></span><% if (finance) { %><span class="rank-v"><%= m(r.gmv) %></span><% } %></a></li>
+    <% }) %></ol>
+  </section>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>By city</h2></div>
+    <% if (!byCity.length) { %><p class="muted small">—</p><% } %>
+    <ol class="rank"><% byCity.forEach((c) => { const top = Number(byCity[0].bookings) || 1; %>
+      <li><span class="rank-main"><strong><%= c.city %></strong><span class="funnel-bar thin"><i data-w="<%= Math.round(100 * c.bookings / top) %>"></i></span></span><span class="rank-v"><%= c.bookings %></span></li>
+    <% }) %></ol>
+  </section>
+  <section class="adm-card">
+    <div class="adm-card-h"><h2>By session</h2></div>
+    <% if (!bySession.length) { %><p class="muted small">—</p><% } %>
+    <ol class="rank"><% bySession.forEach((s) => { const top = Number(bySession[0].bookings) || 1; %>
+      <li><span class="rank-main"><strong><%= sessionsName[s.session] || s.session %></strong><span class="funnel-bar thin"><i data-w="<%= Math.round(100 * s.bookings / top) %>"></i></span></span><span class="rank-v"><%= s.bookings %></span></li>
+    <% }) %></ol>
+  </section>
+</div>
+<%- include('_close') %>

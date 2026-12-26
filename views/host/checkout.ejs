@@ -12,6 +12,22 @@
           <form method="post" action="/verify/resend" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Resend the link</button></form>
         </div>
       <% } %>
+      <% if (Number(b.discount_amount)) { %>
+        <form method="post" action="/bookings/<%= b.id %>/coupon" class="coupon-row">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <span>Coupon <strong><%= b.coupon_code %></strong> applied</span>
+          <button class="link small" name="remove" value="1">Remove</button>
+        </form>
+      <% } else { %>
+        <details class="coupon-box">
+          <summary>Have a coupon code?</summary>
+          <form method="post" action="/bookings/<%= b.id %>/coupon" class="coupon-row">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input name="code" maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="RAMADAN10" aria-label="Coupon code" required>
+            <button class="btn btn-small">Apply</button>
+          </form>
+        </details>
+      <% } %>
       <p class="hold-timer" data-countdown="<%= b.hold_expires_at %>">Venue held for you — complete payment within <strong data-countdown-text>…</strong></p>
       <form method="post" action="/bookings/<%= b.id %>/pay">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">

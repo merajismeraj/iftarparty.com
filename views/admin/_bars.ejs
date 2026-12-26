@@ -1,0 +1,25 @@
+<%# Single-series bar chart, server-drawn SVG. points: [{ label, value, text }]; text is the formatted value. %>
+<% const W = 720, H = 220, padL = 8, padR = 8, padT = 22, padB = 28;
+   const n = Math.max(1, points.length), max = Math.max(1, ...points.map(p => p.value));
+   const step = (W - padL - padR) / n, bw = Math.max(2, Math.min(42, step - Math.max(2, step * 0.28)));
+   const y = (v) => padT + (H - padT - padB) * (1 - v / max);
+   const every = Math.ceil(n / 8);
+   const peak = points.reduce((a, p, i) => (p.value > (points[a]?.value ?? -1) ? i : a), 0); %>
+<figure class="chart">
+  <svg viewBox="0 0 <%= W %> <%= H %>" role="img" aria-label="<%= title %>">
+    <% [0.5, 1].forEach(t => { %><line class="grid" x1="<%= padL %>" x2="<%= W - padR %>" y1="<%= y(max * t) %>" y2="<%= y(max * t) %>"/><% }) %>
+    <line class="base" x1="<%= padL %>" x2="<%= W - padR %>" y1="<%= H - padB %>" y2="<%= H - padB %>"/>
+    <% points.forEach((p, i) => { const x = padL + i * step + (step - bw) / 2, top = y(p.value), h = H - padB - top, r = Math.min(4, bw / 2, h); %>
+      <g class="bar">
+        <title><%= p.label %>: <%= p.text %></title>
+        <rect class="hit" x="<%= padL + i * step %>" y="<%= padT %>" width="<%= step %>" height="<%= H - padT - padB %>"/>
+        <% if (p.value > 0) { %><path class="mark" d="M<%= x %> <%= H - padB %>V<%= top + r %>Q<%= x %> <%= top %> <%= x + r %> <%= top %>H<%= x + bw - r %>Q<%= x + bw %> <%= top %> <%= x + bw %> <%= top + r %>V<%= H - padB %>Z"/><% } %>
+        <% if (i === peak && p.value > 0) { %><text class="peak" x="<%= x + bw / 2 %>" y="<%= top - 7 %>" text-anchor="middle"><%= p.text %></text><% } %>
+        <% if (i % every === 0 || i === n - 1) { %><text class="tick" x="<%= x + bw / 2 %>" y="<%= H - 9 %>" text-anchor="middle"><%= p.label %></text><% } %>
+      </g>
+    <% }) %>
+  </svg>
+  <details class="chart-table"><summary>Show as table</summary>
+    <table><thead><tr><th>Period</th><th><%= title %></th></tr></thead><tbody><% points.forEach(p => { %><tr><td><%= p.label %></td><td><%= p.text %></td></tr><% }) %></tbody></table>
+  </details>
+</figure>

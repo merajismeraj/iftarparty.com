@@ -16,6 +16,7 @@
   <% }) %>
   <div><span>Venue fee</span><span><%= money.format(b.hire_fee, b.currency) %></span></div>
   <% if (b.extra_time_total) { %><div><span>Extra time</span><span><%= money.format(b.extra_time_total, b.currency) %></span></div><% } %>
-  <div><span>Service fee</span><span><%= money.format(b.platform_fee, b.currency) %></span></div>
+  <div><span>Service fee</span><span><%= money.format(b.platform_fee + Number(b.discount_amount || 0), b.currency) %></span></div>
+  <% if (Number(b.discount_amount)) { %><div class="discount"><span>Coupon <%= b.coupon_code || '' %></span><span>−<%= money.format(b.discount_amount, b.currency) %></span></div><% } %>
   <div class="total"><span>Total</span><span><%= money.format(b.total_amount, b.currency) %></span></div>
 </div>

@@ -83,7 +83,8 @@ function priceRows(b, addons = []) {
     ...addons.map((a) => [a.pricing === 'per_guest' ? `${a.name} (${a.quantity} × ${m(a.unit_price)})` : a.name, m(a.total)]),
     ['Venue fee', m(b.hire_fee)],
     ...(b.extra_time_total ? [['Extra time', m(b.extra_time_total)]] : []),
-    ['Service fee', m(b.platform_fee)],
+    ['Service fee', m(b.platform_fee + Number(b.discount_amount || 0))],
+    ...(Number(b.discount_amount) ? [[`Coupon ${b.coupon_code || ''}`.trim(), `−${m(b.discount_amount)}`]] : []),
     ['Total paid', m(b.total_amount), true],
   ];
 }
