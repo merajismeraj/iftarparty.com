@@ -149,6 +149,34 @@ async function sendViaAiSensy({ to, params, template, name, campaign }) {
   }
 }
 
+/**
+ * Is the AiSensy key accepted? Posts to a campaign name that doesn't exist, so nothing can be sent:
+ * AiSensy answers 401 for a bad key and another error (campaign not found) for a good one.
+ * Cached for 10 minutes. Returns { state: 'accepted' | 'rejected' | 'unknown' | 'off', detail }.
+ */
+let keyCache = null;
+async function checkAiSensyKey({ fresh = false } = {}) {
+  const { apiKey, endpoint } = config.whatsapp.aisensy;
+  if (!apiKey) return { state: 'off', detail: 'AISENSY_API_KEY is not set' };
+  if (!fresh && keyCache && keyCache.key === apiKey && Date.now() - keyCache.at < 10 * 60_000) return keyCache.result;
+  let result;
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ apiKey, campaignName: '__iftarparty_key_check__', destination: '+910000000000', userName: 'Key check', templateParams: [] }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const text = (await res.text()).slice(0, 200);
+    result = res.status === 401
+      ? { state: 'rejected', detail: `AiSensy answered 401 Unauthorized: ${text}` }
+      : res.status >= 500 ? { state: 'unknown', detail: `AiSensy HTTP ${res.status}` } : { state: 'accepted', detail: `Key accepted (AiSensy HTTP ${res.status} for the test campaign name, as expected)` };
+  } catch (err) {
+    result = { state: 'unknown', detail: `AiSensy unreachable: ${err.message}` };
+  }
+  keyCache = { key: apiKey, at: Date.now(), result };
+  return result;
+}
+
 /** Meta webhook signature: X-Hub-Signature-256 = "sha256=" + HMAC-SHA256(app secret, raw body). */
 function verifyWhatsAppSignature(rawBody, header) {
   const secret = config.whatsapp.appSecret;
@@ -170,4 +198,4 @@ async function verifySmtp() {
   }
 }
 
-module.exports = { verifySmtp, outbox, sendEmail, sendWhatsApp, whatsappEnabled, whatsappProvider, templateParam, verifyWhatsAppSignature };
+module.exports = { checkAiSensyKey, verifySmtp, outbox, sendEmail, sendWhatsApp, whatsappEnabled, whatsappProvider, templateParam, verifyWhatsAppSignature };

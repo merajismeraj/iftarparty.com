@@ -157,7 +157,17 @@ function opsChecks() {
 
 async function runAll(db) {
   const [dbc, cf, mail, pics, cron] = await Promise.all([database(db), cashfree(), email(), photos(), reminders(db)]);
-  const list = [dbc, ...site(), cf, mail, whatsapp(), pics, googleSignIn(), cron, ...opsChecks()];
+  let wa = whatsapp();
+  if (notify.whatsappProvider() === 'aisensy' && wa.status !== 'fail') {
+    const k = await notify.checkAiSensyKey({ fresh: true });
+    if (k.state === 'rejected') {
+      wa = check('whatsapp', 'WhatsApp', 'fail', 'AiSensy rejects AISENSY_API_KEY (401 Unauthorized), so no WhatsApp message is being sent.',
+        'Copy the API Campaign key from AiSensy → Manage → Developer API into AISENSY_API_KEY in Vercel (Production), then redeploy. Failed messages are retried automatically.');
+    } else if (k.state === 'accepted') {
+      wa = { ...wa, detail: `${wa.detail} AiSensy accepts the API key.` };
+    }
+  }
+  const list = [dbc, ...site(), cf, mail, wa, pics, googleSignIn(), cron, ...opsChecks()];
   const count = (s) => list.filter((c) => c.status === s).length;
   return { list, summary: { fail: count('fail'), warn: count('warn'), ok: count('ok'), off: count('off') } };
 }

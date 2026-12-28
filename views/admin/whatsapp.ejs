@@ -13,6 +13,20 @@
   </div>
 </section>
 
+<% if (key) { %>
+  <section class="adm-card wa-key wa-key-<%= key.state %>">
+    <strong><%= key.state === 'accepted' ? '✓ AiSensy accepts the API key' : key.state === 'rejected' ? '✕ AiSensy rejects the API key (401 Unauthorized)' : 'Couldn’t reach AiSensy to check the key' %></strong>
+    <% if (key.state === 'rejected') { %><p class="small">Copy the <strong>API Campaign key</strong> from AiSensy → Manage → Developer API (it starts with “eyJ”) into <code>AISENSY_API_KEY</code> in Vercel → Settings → Environment Variables (Production), then <strong>redeploy</strong>: Vercel only uses a changed variable after a new deploy.</p><% } %>
+  </section>
+<% } %>
+<% if (retryable) { %>
+  <form method="post" action="/admin/whatsapp/retry" class="adm-card wa-retry">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <span><strong><%= retryable %> failed message<%= retryable === 1 ? '' : 's' %></strong> from the last 3 days can be sent again. The daily job also retries them.</span>
+    <button class="btn btn-small">Retry now</button>
+  </form>
+<% } %>
+
 <div class="kpis kpis-4">
   <div class="kpi <%= rate7 === null || rate7 >= 90 ? 'kpi-ok' : '' %>"><span class="kpi-l">Accepted, last 7 days</span><span class="kpi-n"><%= rate7 === null ? '—' : `${rate7}%` %></span><span class="kpi-s"><%= t7.ok %> sent · <%= t7.failed %> failed</span></div>
   <div class="kpi"><span class="kpi-l">Sent, last 30 days</span><span class="kpi-n"><%= t30.ok %></span><span class="kpi-s"><%= t30.failed %> failed</span></div>

@@ -49,6 +49,10 @@ function createApp(db) {
     const t = process.hrtime.bigint();
     try {
       await db.prepare('SELECT 1').get();
+      if (req.query.whatsapp !== undefined) {
+        const k = await require('./services/notify').checkAiSensyKey();
+        return res.type('text').send(`whatsapp key: ${k.state}`);
+      }
       // Database round trip in ms: ~1–3 when functions and database share a region.
       res.set('X-DB-Time', (Number(process.hrtime.bigint() - t) / 1e6).toFixed(1)).type('text').send('ok');
     } catch {

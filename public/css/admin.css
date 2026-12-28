@@ -628,3 +628,9 @@ a.kpi:hover { transform: translateY(-2px); box-shadow: 0 18px 40px -18px rgba(18
 .tone input:focus-visible + span { outline: 3px solid var(--teal); outline-offset: 2px; }
 @media (max-width: 1099px) { .hp-preview { position: static; } }
 .wa-hero h2, .hp-hero h2 { color: #fff; }
+
+.wa-key { margin-bottom: 14px; border-left: 5px solid #c3cccc; }
+.wa-key p { margin: 6px 0 0; }
+.wa-key-accepted { border-left-color: #1fa868; }
+.wa-key-rejected { border-left-color: #b3261e; background: #fff5f4; }
+.wa-retry { display: flex; gap: 14px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
