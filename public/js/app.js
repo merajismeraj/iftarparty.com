@@ -563,8 +563,67 @@ document.documentElement.classList.add('js');
     });
   }
 
+  // Sign-up and onboarding: show password, live password checklist, 6-box code, resend timer, auto-continue.
+  function initAuth() {
+    document.querySelectorAll('[data-reveal]').forEach((btn) => btn.addEventListener('click', () => {
+      const input = btn.parentElement.querySelector('input');
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', String(show));
+      btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    }));
+    document.querySelectorAll('form[data-rules-form]').forEach((form) => {
+      const input = form.querySelector('[data-rules-input]');
+      const tests = { len: (p) => p.length >= 8, letter: (p) => /[A-Za-z]/.test(p), number: (p) => /\d/.test(p) };
+      const sync = () => {
+        let all = true;
+        form.querySelectorAll('[data-rule]').forEach((li) => {
+          const ok = tests[li.dataset.rule](input.value);
+          li.classList.toggle('ok', ok);
+          all = all && ok;
+        });
+        form.querySelector('[data-rules-submit]').disabled = !all;
+      };
+      input.addEventListener('input', sync);
+      sync();
+    });
+    document.querySelectorAll('[data-otp]').forEach((box) => {
+      const input = box.querySelector('input');
+      const cells = [...box.querySelectorAll('.au-cells i')];
+      box.classList.add('live');
+      const sync = () => {
+        const v = input.value.replace(/\D/g, '').slice(0, 6);
+        if (v !== input.value) input.value = v;
+        cells.forEach((c, i) => { c.textContent = v[i] || ''; c.classList.toggle('on', document.activeElement === input && i === Math.min(v.length, 5)); });
+        if (v.length === 6 && input.dataset.sent !== v) { input.dataset.sent = v; box.closest('form').requestSubmit(); }
+      };
+      ['input', 'focus', 'blur', 'keyup', 'click'].forEach((ev) => input.addEventListener(ev, sync));
+      sync();
+    });
+    document.querySelectorAll('[data-resend-in]').forEach((btn) => {
+      let left = Number(btn.dataset.resendIn) || 0;
+      const label = btn.textContent;
+      const tick = () => {
+        btn.disabled = left > 0;
+        btn.textContent = left > 0 ? `${label} in 0:${String(left).padStart(2, '0')}` : label;
+        if (left-- > 0) setTimeout(tick, 1000);
+      };
+      tick();
+    });
+    document.querySelectorAll('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(btn.dataset.copy); } catch { btn.previousElementSibling?.select?.(); document.execCommand?.('copy'); }
+      const label = btn.textContent;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = label; }, 1600);
+    }));
+    document.querySelectorAll('[data-auto-next]').forEach((el) => {
+      setTimeout(() => { window.location.assign(el.dataset.autoNext); }, Number(el.dataset.delay) || 1500);
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initNav();
+    initAuth();
     // Long-running admin actions: show progress and prevent double submits.
     document.querySelectorAll('form[data-busy-form]').forEach((form) => form.addEventListener('submit', () => {
       const btn = form.querySelector('[data-busy-label]');

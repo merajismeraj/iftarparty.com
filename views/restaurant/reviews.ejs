@@ -1,6 +1,5 @@
-<%- include('../partials/head') %>
-<section class="wrap section">
-  <p class="crumbs"><a href="/restaurant">Dashboard</a> › Reviews</p>
+<%- include('_open') %>
+<section class="rx-page">
   <h1>Reviews</h1>
   <p class="muted">Every review comes from a host who held an Iftar at your restaurant, and is checked by our team before it’s published. <%= pending ? `${pending} new review${pending === 1 ? ' is' : 's are'} awaiting moderation.` : '' %></p>
   <% if (!summary.count) { %>
@@ -21,4 +20,4 @@
     </div>
   <% } %>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

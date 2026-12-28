@@ -9,6 +9,7 @@ const { requireAuth } = require('../middleware/auth');
 
 const ratelimit = require('../services/ratelimit');
 const accounts = require('../services/accounts');
+const signup = require('../services/signup');
 
 // Shared across server instances (kept in the database). Per account guards one login against guessing;
 // failed logins per IP slow down trying many accounts (successful ones don't count, so a busy office or
@@ -20,6 +21,15 @@ const SIGNUP_PER_IP = { limit: 10, windowSeconds: 60 * 60 };
 const RESET_PER_EMAIL = { limit: 3, windowSeconds: 60 * 60 };
 const RESET_PER_IP = { limit: 20, windowSeconds: 60 * 60 };
 const VERIFY_RESEND = { limit: 3, windowSeconds: 60 * 60 };
+const CODES_PER_EMAIL = { limit: 6, windowSeconds: 60 * 60 };
+
+/** Restaurant kinds and cuisines offered during onboarding. */
+const KINDS = [
+  ['restaurant', 'Restaurant', 'A dining room with a private section, rooftop or party hall'],
+  ['cafe', 'Café', 'A smaller space for 15 to 60 guests'],
+];
+const CUISINES = ['Hyderabadi', 'Mughlai', 'Awadhi', 'Arabic', 'Lebanese', 'Turkish', 'North Indian', 'South Indian', 'Kebabs & grills', 'Biryani', 'Chinese', 'Continental', 'Desserts'];
+const STEP_ORDER = ['name', 'phone', 'rname', 'kind', 'place', 'cuisine'];
 
 /** Only allow redirects back to our own paths. */
 function safeReturn(url, fallback) {
@@ -36,6 +46,12 @@ function refererOr(req, fallback) {
   }
 }
 
+/** The newest sign-up code in the local outbox (only shown when email isn't configured, outside production). */
+function lastCode(email) {
+  const m = [...require('../services/notify').outbox].reverse().find((e) => e.to === email && / is your IftarParty code$/.test(e.subject));
+  return m ? m.subject.slice(0, 6) : null;
+}
+
 function homeFor(user) {
   return { restaurant: '/restaurant', admin: '/admin' }[user.role] || '/my-parties';
 }
@@ -43,11 +59,103 @@ function homeFor(user) {
 module.exports = (db) => {
   const router = express.Router();
 
-  router.get('/signup', (req, res) => {
-    const role = req.query.role === 'restaurant' ? 'restaurant' : 'host';
-    res.render('auth/signup', { title: role === 'restaurant' ? 'List your restaurant' : 'Create your account', role, form: {}, errors: [] });
+  /* ---------- Step-by-step sign-up: email → password → emailed code ---------- */
+
+  const roleOf = (v) => (v === 'restaurant' ? 'restaurant' : 'host');
+  const attemptOf = async (req) => (req.session.signup ? await signup.get(db, req.session.signup) : null);
+  const devCode = () => !config.isProduction && !config.smtp.host;
+
+  router.get('/signup', async (req, res) => {
+    if (req.user) return res.redirect(homeFor(req.user));
+    const role = roleOf(req.query.role);
+    const email = normalizeEmail(req.query.email) || '';
+    res.render('auth/signup', { title: role === 'restaurant' ? 'List your restaurant' : 'Create your account', role, form: { email }, errors: [] });
   });
 
+  router.post('/signup/start', async (req, res) => {
+    const role = roleOf(req.body.role);
+    const email = normalizeEmail(req.body.email);
+    const view = (errors, code) => res.status(code).render('auth/signup', { title: 'Sign up', role, form: { email: req.body.email || '' }, errors });
+    if (!email) return view(['Please enter a valid email address.'], 422);
+    if (await db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
+      req.flash('info', 'You already have an account with this email. Sign in to continue.');
+      return res.redirect(`/login?email=${encodeURIComponent(email)}`);
+    }
+    if (await ratelimit.hit(db, `signup|${req.ip}`, SIGNUP_PER_IP)) return view(['Too many sign-ups from your network. Please try again in an hour.'], 429);
+    req.session.signup = await signup.start(db, email, role);
+    res.redirect('/signup/password');
+  });
+
+  router.get('/signup/password', async (req, res) => {
+    const attempt = await attemptOf(req);
+    if (!attempt) return res.redirect('/signup');
+    res.render('auth/signup-password', { title: 'Create your password', attempt, rules: signup.RULES, error: null });
+  });
+
+  router.post('/signup/password', async (req, res) => {
+    const attempt = await attemptOf(req);
+    if (!attempt) return res.redirect('/signup');
+    const view = (error, code) => res.status(code).render('auth/signup-password', { title: 'Create your password', attempt, rules: signup.RULES, error });
+    const password = String(req.body.password || '');
+    const problems = signup.passwordProblems(password);
+    if (problems.length) return view(`Your password needs: ${problems.join(', ').toLowerCase()}.`, 422);
+    await signup.setPassword(db, attempt.id, await bcrypt.hash(password, 12));
+    if (!attempt.code_sent_at || signup.resendWait(attempt) === 0) {
+      if (await ratelimit.hit(db, `signup-code|${attempt.email}`, CODES_PER_EMAIL)) return view('We’ve sent several codes to this email. Please try again in an hour.', 429);
+      await signup.sendCode(db, attempt);
+    }
+    res.redirect('/signup/code');
+  });
+
+  router.get('/signup/code', async (req, res) => {
+    const attempt = await attemptOf(req);
+    if (!attempt?.password_hash || !attempt.code_hash) return res.redirect(attempt ? '/signup/password' : '/signup');
+    res.render('auth/signup-code', { title: 'Check your email', attempt, wait: signup.resendWait(attempt), error: null, devCode: devCode() ? lastCode(attempt.email) : null });
+  });
+
+  router.post('/signup/code', async (req, res) => {
+    const attempt = await attemptOf(req);
+    if (!attempt?.password_hash) return res.redirect('/signup');
+    const result = await signup.checkCode(db, attempt, req.body.code);
+    if (result !== 'ok') {
+      const error = {
+        wrong: 'That code isn’t right. Check the latest email from IftarParty and try again.',
+        expired: 'That code has expired. Send a new one below.',
+        locked: 'Too many wrong tries. Send a new code below.',
+      }[result];
+      return res.status(422).render('auth/signup-code', { title: 'Check your email', attempt, wait: signup.resendWait(attempt), error, devCode: devCode() ? lastCode(attempt.email) : null });
+    }
+    if (await db.prepare('SELECT 1 FROM users WHERE email = ?').get(attempt.email)) {
+      await signup.finish(db, attempt.id);
+      req.session.signup = null;
+      req.flash('info', 'You already have an account with this email. Sign in to continue.');
+      return res.redirect(`/login?email=${encodeURIComponent(attempt.email)}`);
+    }
+    // The account starts without a name or mobile; /welcome asks for them one at a time.
+    const id = Number((await db.prepare(`INSERT INTO users (name, email, phone, password_hash, role, email_verified_at) VALUES ('', ?, NULL, ?, ?, ts_now())`)
+      .run(attempt.email, attempt.password_hash, attempt.role)).lastInsertRowid);
+    await signup.finish(db, attempt.id);
+    req.session.signup = null;
+    req.session.onb = null;
+    req.session.userId = id;
+    res.redirect('/welcome?start=1');
+  });
+
+  router.post('/signup/code/resend', async (req, res) => {
+    const attempt = await attemptOf(req);
+    if (!attempt?.password_hash) return res.redirect('/signup');
+    if (signup.resendWait(attempt) > 0) {
+      req.flash('error', 'Please wait a few seconds before asking for another code.');
+    } else if (await ratelimit.hit(db, `signup-code|${attempt.email}`, CODES_PER_EMAIL)) {
+      req.flash('error', 'We’ve sent several codes to this email. Please try again in an hour.');
+    } else {
+      await signup.sendCode(db, attempt);
+      req.flash('success', `New code sent to ${attempt.email}.`);
+    }
+    res.redirect('/signup/code');
+  });
+
+  /** One-step sign-up form (kept for older links and scripts): everything in one POST. */
   router.post('/signup', async (req, res) => {
     const b = req.body;
     const role = b.role === 'restaurant' ? 'restaurant' : 'host';
@@ -77,9 +185,9 @@ module.exports = (db) => {
       const id = Number((await db.prepare('INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)')
         .run(name, email, phone, hash, role)).lastInsertRowid);
       if (role === 'restaurant') {
-        await db.prepare(`INSERT INTO restaurants (owner_id, name, cuisine, address, area, city, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')`)
+        await db.prepare(`INSERT INTO restaurants (owner_id, name, cuisine, address, area, city, phone, status, fee_due) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
           .run(id, b.restaurant_name.trim(), String(b.cuisine || '').trim(), String(b.address || '').trim(),
-            String(b.area || '').trim(), b.city.trim(), phone || '');
+            String(b.area || '').trim(), b.city.trim(), phone || '', config.onboardingFee);
       }
       return id;
     });
@@ -92,7 +200,10 @@ module.exports = (db) => {
     res.redirect(role === 'restaurant' ? '/restaurant' : safeReturn(req.session.returnTo, '/search'));
   });
 
-  router.get('/login', (req, res) => res.render('auth/login', { title: 'Sign in', form: {}, error: null }));
+  router.get('/login', (req, res) => {
+    if (req.user) return res.redirect(homeFor(req.user));
+    res.render('auth/login', { title: 'Sign in', form: { email: normalizeEmail(req.query.email) || '' }, error: null });
+  });
 
   router.post('/login', async (req, res) => {
     const email = normalizeEmail(req.body.email);
@@ -270,35 +381,119 @@ module.exports = (db) => {
     res.redirect(safeReturn(returnTo, created && user.role === 'host' ? '/search' : homeFor(user)));
   });
 
-  /** One-time details Google can't give us: a mobile number, and the restaurant for partner accounts. */
-  router.get('/welcome', requireAuth(), (req, res) => {
+  /* ---------- Onboarding: one question per screen ---------- */
+
+  const kindKeys = KINDS.map(([k]) => k);
+  const done = (step, user, draft) => ({
+    name: Boolean(user.name), phone: Boolean(user.phone), rname: Boolean(draft.restaurant_name),
+    kind: Boolean(draft.kind), place: Boolean(draft.city), cuisine: draft.cuisine !== undefined,
+  })[step];
+  const plan = (req) => {
+    const needsRestaurant = req.user.role === 'restaurant' && !req.restaurant;
+    if (!req.session.onb || !Array.isArray(req.session.onb.steps)) {
+      const steps = STEP_ORDER.filter((s) => (s === 'name' ? !req.user.name : s === 'phone' ? !req.user.phone : needsRestaurant));
+      req.session.onb = { steps, draft: {} };
+    }
+    const { steps, draft } = req.session.onb;
+    return { steps, draft, next: steps.find((s) => !done(s, req.user, draft)) || null };
+  };
+  const cities = async () => (await db.prepare(`SELECT DISTINCT city FROM restaurants WHERE city <> '' AND status = 'approved' ORDER BY city LIMIT 30`).all()).map((r) => r.city);
+  const onboardView = async (req, res, step, errors = [], code = 200) => {
+    const { steps, draft } = plan(req);
+    res.status(code).render('auth/onboard', {
+      title: 'Set up your account', bare: true, step, steps, index: steps.indexOf(step), draft, errors,
+      kinds: KINDS, cuisines: CUISINES, cities: step === 'place' ? await cities() : [],
+    });
+  };
+  const finishOnboarding = async (req, res) => {
+    const draft = req.session.onb?.draft || {};
+    req.session.onb = null;
+    if (req.user.role === 'restaurant' && !req.restaurant && draft.restaurant_name) {
+      await db.prepare(`INSERT INTO restaurants (owner_id, name, kind, cuisine, address, area, city, phone, status, fee_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`)
+        .run(req.user.id, draft.restaurant_name, draft.kind || '', draft.cuisine || '', draft.address || '', draft.area || '', draft.city, req.user.phone || '', config.onboardingFee);
+      return res.redirect(config.onboardingFee ? '/restaurant/fee' : '/welcome/ready');
+    }
+    const returnTo = req.session.returnTo;
+    req.session.returnTo = null;
+    req.flash('success', `You’re all set, ${req.user.name.split(' ')[0]}.`);
+    res.redirect(safeReturn(returnTo, homeFor(req.user)));
+  };
+
+  router.get('/welcome', requireAuth(), async (req, res) => {
     if (!req.user.needsProfile) return res.redirect(homeFor(req.user));
-    res.render('auth/welcome', { title: 'Almost done', form: {}, errors: [] });
+    const { steps, next } = plan(req);
+    if (req.query.start) return res.render('auth/journey', { title: 'Welcome', bare: true, role: req.user.role });
+    const step = steps.includes(req.query.step) ? req.query.step : next;
+    if (!step) return finishOnboarding(req, res);
+    await onboardView(req, res, step);
   });
 
   router.post('/welcome', requireAuth(), async (req, res) => {
     if (!req.user.needsProfile) return res.redirect(homeFor(req.user));
     const b = req.body;
+    if (b.step) {
+      const { steps, draft } = plan(req);
+      const step = steps.includes(b.step) ? b.step : null;
+      if (!step) return res.redirect('/welcome');
+      const errors = [];
+      if (step === 'name') {
+        const name = String(b.name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (name.length < 2) errors.push('Please enter your name.');
+        else { await db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, req.user.id); req.user.name = name; }
+      } else if (step === 'phone') {
+        const phone = normalizePhone(b.phone);
+        if (!phone) errors.push('Please enter a valid mobile number, e.g. 98765 43210.');
+        else { await db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone, req.user.id); req.user.phone = phone; }
+      } else if (step === 'rname') {
+        const n = String(b.restaurant_name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        if (n.length < 2) errors.push('Please enter your restaurant’s name.'); else draft.restaurant_name = n;
+      } else if (step === 'kind') {
+        if (!kindKeys.includes(b.kind)) errors.push('Choose the option closest to your place.'); else draft.kind = b.kind;
+      } else if (step === 'place') {
+        const city = String(b.city || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!city) errors.push('Please enter the city.');
+        else Object.assign(draft, { city, area: String(b.area || '').trim().slice(0, 80), address: String(b.address || '').trim().slice(0, 200) });
+      } else if (step === 'cuisine') {
+        const picked = [].concat(b.cuisine || []).filter((c) => CUISINES.includes(c));
+        const other = String(b.cuisine_other || '').split(',').map((c) => c.trim()).filter(Boolean).slice(0, 3);
+        draft.cuisine = [...picked, ...other].join(', ').slice(0, 200);
+      }
+      if (errors.length) return onboardView(req, res, step, errors, 422);
+      req.session.onb = { ...req.session.onb, draft };
+      const after = plan(req);
+      return after.next ? res.redirect(`/welcome?step=${after.next}`) : finishOnboarding(req, res);
+    }
+
+    // All details in one POST (older form and scripts).
     const errors = [];
     const phone = req.user.phone || normalizePhone(b.phone);
     const needsRestaurant = req.user.role === 'restaurant' && !req.restaurant;
+    const name = req.user.name || String(b.name || '').trim();
+    if (name.length < 2) errors.push('Please enter your name.');
     if (!phone) errors.push('Please enter a valid mobile number – we use it for payment receipts and WhatsApp updates.');
     if (needsRestaurant) {
       if (!String(b.restaurant_name || '').trim()) errors.push('Please enter your restaurant name.');
       if (!String(b.city || '').trim()) errors.push('Please enter the city.');
     }
-    if (errors.length) return res.status(422).render('auth/welcome', { title: 'Almost done', form: b, errors });
+    if (errors.length) return onboardView(req, res, plan(req).next || 'phone', errors, 422);
     await transaction(db, async () => {
-      await db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone, req.user.id);
+      await db.prepare('UPDATE users SET phone = ?, name = ? WHERE id = ?').run(phone, name, req.user.id);
       if (needsRestaurant) {
         await db.prepare(`INSERT INTO restaurants (owner_id, name, cuisine, area, city, phone, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`)
           .run(req.user.id, b.restaurant_name.trim(), String(b.cuisine || '').trim(), String(b.area || '').trim(), b.city.trim(), phone);
       }
     });
+    req.session.onb = null;
     if (needsRestaurant) req.flash('success', 'Welcome aboard! Add your venues and menus now – your listing goes live once our team approves it.');
     const returnTo = req.session.returnTo;
     req.session.returnTo = null;
     res.redirect(safeReturn(returnTo, homeFor(req.user)));
+  });
+
+  /** After a restaurant's onboarding: what happens next. */
+  router.get('/welcome/ready', requireAuth('restaurant'), (req, res) => {
+    if (!req.restaurant) return res.redirect('/welcome');
+    res.render('auth/ready', { title: 'You’re in', bare: true });
   });
 
   router.post('/logout', (req, res) => {

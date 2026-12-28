@@ -1,8 +1,6 @@
-<%- include('../partials/head') %>
-<section class="wrap section">
-  <p class="eyebrow dark"><%= restaurant.name %></p>
+<%- include('_open') %>
+<section class="rx-page">
   <h1>Payouts</h1>
-  <%- include('_tabs') %>
   <p class="muted">Your share of each booking (the total minus the IftarParty service fee) is transferred after the event to the account in your <a href="/restaurant/profile#payout">profile</a>.</p>
   <div class="stats">
     <div class="stat"><span class="stat-n"><%= money.format(totals.owed) %></span><span class="muted">Due to you · <%= totals.owed_bookings %> completed booking<%= totals.owed_bookings === 1 ? '' : 's' %></span></div>
@@ -24,4 +22,4 @@
     </table></div>
   <% } %>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

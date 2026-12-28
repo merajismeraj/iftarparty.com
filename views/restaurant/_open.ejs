@@ -1,0 +1,60 @@
+<%- include('../partials/head', { bare: true, noFlash: true }) %>
+<%
+  const p = path.replace(/\/+$/, '') || '/restaurant';
+  const sec = p === '/restaurant' ? 'overview'
+    : /^\/restaurant\/bookings/.test(p) ? 'bookings'
+    : /^\/restaurant\/(calendar|closed-dates)/.test(p) ? 'calendar'
+    : /^\/restaurant\/venues/.test(p) ? 'venues'
+    : /^\/restaurant\/(menus|dishes)/.test(p) ? 'menus'
+    : /^\/restaurant\/addons/.test(p) ? 'addons'
+    : /^\/restaurant\/reviews/.test(p) ? 'reviews'
+    : /^\/restaurant\/payouts/.test(p) ? 'payouts'
+    : /^\/restaurant\/profile/.test(p) ? 'profile' : '';
+  const groups = [
+    [null, [['overview', '/restaurant', 'Overview', 'home'], ['bookings', '/restaurant/bookings', 'Bookings', 'list'], ['calendar', '/restaurant/calendar', 'Calendar', 'cal']]],
+    ['Your listing', [['venues', '/restaurant/venues', 'Venues', 'door'], ['menus', '/restaurant/menus', 'Menus', 'plate'], ['addons', '/restaurant/addons', 'Extras', 'plus'], ['reviews', '/restaurant/reviews', 'Reviews', 'star']]],
+    ['Business', [...(canFinance ? [['payouts', '/restaurant/payouts', 'Payouts', 'wallet']] : []), ['profile', '/restaurant/profile', 'Settings', 'gear']]],
+  ];
+  const st = restaurant.status;
+  const stLabel = { approved: 'Live', pending: 'In review', rejected: 'Not approved', suspended: 'Paused', unclaimed: 'Unclaimed' }[st] || st;
+%>
+<svg width="0" height="0" class="rx-sprite" aria-hidden="true">
+  <symbol id="r-home" viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-5.5h-5V20H4z"/></symbol>
+  <symbol id="r-list" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 12.5h8M8 16h5"/></symbol>
+  <symbol id="r-cal" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+  <symbol id="r-door" viewBox="0 0 24 24"><path d="M5 20.5h14M7 20.5V5.5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15"/><path d="M14 12.5h.01"/></symbol>
+  <symbol id="r-plate" viewBox="0 0 24 24"><circle cx="12" cy="12.5" r="5"/><path d="M3.5 4v5.5a2 2 0 0 0 2 2M5.5 4v16M20.5 4v16M20.5 4c-1.5 1-2 3-2 5.5V12h2"/></symbol>
+  <symbol id="r-plus" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></symbol>
+  <symbol id="r-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></symbol>
+  <symbol id="r-wallet" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="13" rx="3"/><path d="M3.5 10h17M15.5 14.5h2"/></symbol>
+  <symbol id="r-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4L6 18M18 18l-1.6-1.6M7.6 7.6L6 6"/></symbol>
+  <symbol id="r-ext" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14.5v4a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 4 18.5v-10A1.5 1.5 0 0 1 5.5 7h4"/></symbol>
+  <symbol id="r-out" viewBox="0 0 24 24"><path d="M14.5 4.5h4a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5h-4M10 16l4-4-4-4M14 12H4"/></symbol>
+  <symbol id="r-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="3.5"/><path d="M10.5 12.5l8-8M16 7l2.5 2.5"/></symbol>
+</svg>
+<div class="rx">
+  <aside class="rx-side">
+    <div class="rx-side-top">
+      <a class="brand brand-mark" href="/restaurant" aria-label="IftarParty restaurant dashboard">iftarparty.com</a>
+      <form method="post" action="/logout" class="rx-out-m"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button aria-label="Sign out"><svg class="rx-i"><use href="#r-out"/></svg></button></form>
+    </div>
+    <div class="rx-who">
+      <span class="rx-ava" aria-hidden="true"><%= fmt.initials(restaurant.name) %></span>
+      <span class="rx-who-t"><strong><%= restaurant.name %></strong><span class="rx-st rx-st-<%= st %>"><i></i><%= stLabel %></span></span>
+    </div>
+    <nav class="rx-nav" aria-label="Restaurant dashboard">
+      <% groups.forEach(([g, items]) => { %>
+        <% if (g) { %><p class="rx-g"><%= g %></p><% } %>
+        <% items.forEach(([k, href, label, ic]) => { %>
+          <a href="<%= href %>" class="<%= sec === k ? 'on' : '' %>" <%= sec === k ? 'aria-current=page' : '' %>><svg class="rx-i" aria-hidden="true"><use href="#r-<%= ic %>"/></svg><span><%= label %></span></a>
+        <% }) %>
+      <% }) %>
+    </nav>
+    <div class="rx-foot">
+      <a href="/account/password"><svg class="rx-i" aria-hidden="true"><use href="#r-key"/></svg><span>Password</span></a>
+      <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button><svg class="rx-i" aria-hidden="true"><use href="#r-out"/></svg><span>Sign out</span></button></form>
+      <p class="rx-help">Help: <a href="mailto:<%= legal.email %>"><%= legal.email %></a></p>
+    </div>
+  </aside>
+  <div class="rx-main">
+    <%- include('../partials/flash') %>

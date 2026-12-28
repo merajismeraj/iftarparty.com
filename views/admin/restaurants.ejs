@@ -12,7 +12,7 @@
       <td class="tick"><input type="checkbox" name="ids" value="<%= r.id %>" form="bulk-restaurants" aria-label="Select <%= r.name %>"></td>
       <td><a href="/admin/restaurants/<%= r.id %>"><strong><%= r.name %></strong></a><br><span class="muted small"><%= [r.area, r.city].filter(Boolean).join(', ') %></span></td>
       <td class="small"><%= r.owner_name %><br><span class="muted"><%= r.owner_email %></span></td>
-      <td><%- include('_status', { s: r.status }) %></td>
+      <td><%- include('_status', { s: r.status }) %><% if (r.fee_due > 0) { %><br><span class="small <%= r.fee_paid_at ? 'ok' : r.fee_waived ? 'muted' : 'bad' %>">Fee <%= r.fee_paid_at ? 'paid' : r.fee_waived ? 'waived' : 'unpaid' %></span><% } %></td>
       <td><%= r.venues %></td><td><%= r.menus %></td><td><%= r.bookings %></td><% if (canFinance) { %><td class="nowrap"><%= money.format(r.gmv) %></td><% } %>
     </tr>
   <% }) %>

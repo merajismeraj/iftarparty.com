@@ -2,6 +2,7 @@
 const express = require('express');
 const payments = require('../services/payments');
 const checkout = require('../services/checkout');
+const fees = require('../services/fees');
 const config = require('../config');
 const notify = require('../services/notify');
 const invites = require('../services/invites');
@@ -25,8 +26,10 @@ module.exports = (db) => {
     const { type, data = {} } = event;
     try {
       if (type === 'PAYMENT_SUCCESS_WEBHOOK' && data.order?.order_id) {
-        // settleOrder re-fetches the order from Cashfree, so we never trust the payload's amount.
-        await checkout.settleOrder(db, String(data.order.order_id));
+        // Both re-fetch the order from Cashfree, so we never trust the payload's amount.
+        const orderId = String(data.order.order_id);
+        if (fees.restaurantIdFromOrder(orderId)) await fees.settle(db, orderId);
+        else await checkout.settleOrder(db, orderId);
       } else if (type === 'REFUND_STATUS_WEBHOOK' && data.refund?.refund_id) {
         await checkout.applyRefundWebhook(db, { orderId: String(data.refund.order_id), refundId: String(data.refund.refund_id), cfStatus: data.refund.refund_status });
       }

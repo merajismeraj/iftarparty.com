@@ -1,30 +1,64 @@
-<%- include('../partials/head') %>
-<section class="wrap section">
-  <p class="eyebrow dark"><%= restaurant.name %></p>
-  <h1>Closed dates</h1>
-  <%- include('_tabs') %>
-  <p class="muted">Block nights you can’t host parties (a private event, renovation, Eid). Hosts can’t book those dates. Nights that are already booked can’t be closed.</p>
-  <form class="card form-card narrow-form" method="post" action="/restaurant/closed-dates">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <div class="two-col">
-      <label class="field"><span>From</span><input type="date" name="date" required min="<%= today %>"></label>
-      <label class="field"><span>To (optional)</span><input type="date" name="to" min="<%= today %>"></label>
+<%- include('_open') %>
+<section class="rx-page">
+  <header class="rx-head">
+    <div><h1>Calendar</h1><p class="rx-lead">Your booked parties by night. Close nights you can’t host (a private event, renovation, Eid) so hosts can’t book them.</p></div>
+  </header>
+
+  <section class="rx-card rx-cal">
+    <div class="rx-cal-h">
+      <h2><%= monthLabel %></h2>
+      <div class="rx-cal-nav">
+        <% if (prevMonth) { %><a class="btn btn-ghost btn-small" href="?m=<%= prevMonth %>" aria-label="Previous month">←</a><% } else { %><span class="btn btn-ghost btn-small is-off" aria-hidden="true">←</span><% } %>
+        <% if (month !== today.slice(0, 7)) { %><a class="btn btn-ghost btn-small" href="/restaurant/calendar">Today</a><% } %>
+        <a class="btn btn-ghost btn-small" href="?m=<%= nextMonth %>" aria-label="Next month">→</a>
+      </div>
     </div>
-    <label class="field"><span>Venue</span>
-      <select name="venue_id"><option value="all">All venues</option><% venues.forEach(v => { %><option value="<%= v.id %>"><%= v.name %></option><% }) %></select>
-    </label>
-    <label class="field"><span>Note (only you and our team see it)</span><input name="note" maxlength="200" placeholder="Private event"></label>
-    <button class="btn">Close these dates</button>
-  </form>
-  <h2 class="h3">Upcoming closed dates</h2>
-  <% if (!closed.length) { %><p class="muted">None – every date is open for bookings.</p><% } else { %>
-    <div class="table-wrap"><table>
-      <thead><tr><th>Date</th><th>Venue</th><th>Note</th><th></th></tr></thead>
-      <tbody><% closed.forEach(c => { %>
-        <tr><td><%= fmt.longDate(c.date) %></td><td><%= c.venue_name || 'All venues' %></td><td class="muted"><%= c.note %></td>
-          <td><form method="post" action="/restaurant/closed-dates/<%= c.id %>/delete" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-ghost">Reopen</button></form></td></tr>
-      <% }) %></tbody>
-    </table></div>
-  <% } %>
+    <div class="rx-cal-grid" role="grid" aria-label="<%= monthLabel %>">
+      <% ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach(d => { %><span class="rx-cal-wd" role="columnheader"><%= d %></span><% }) %>
+      <% cells.forEach(c => { %>
+        <% if (!c) { %><span class="rx-cal-c is-blank"></span><% } else { %>
+          <div class="rx-cal-c <%= c.past ? 'is-past' : '' %> <%= c.today ? 'is-today' : '' %> <%= c.closed ? 'is-closed' : '' %>" role="gridcell">
+            <span class="rx-cal-n"><%= Number(c.date.slice(8)) %></span>
+            <% if (c.closed) { %><span class="rx-cal-tag">Closed</span><% } else if (c.partly) { %><span class="rx-cal-tag rx-cal-tag-soft">Partly closed</span><% } %>
+            <% c.parties.slice(0, 2).forEach(b => { %><span class="rx-cal-ev" title="<%= b.title %> · <%= b.venue_name %>"><b><%= b.guest_count %> guests</b> <%= fmt.time12(b.arrival_time) %></span><% }) %>
+            <% if (c.parties.length > 2) { %><span class="rx-cal-more">+<%= c.parties.length - 2 %> more</span><% } %>
+          </div>
+        <% } %>
+      <% }) %>
+    </div>
+    <p class="rx-legend"><span><i class="k-ev"></i>Party: guests and arrival time</span><span><i class="k-x"></i>Closed</span></p>
+  </section>
+
+  <div class="rx-grid rx-grid-even">
+    <section class="rx-card">
+      <div class="rx-card-h"><h2>Close dates</h2></div>
+      <form method="post" action="/restaurant/closed-dates" class="rx-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="row-2">
+          <label class="field"><span>From</span><input type="date" name="date" required min="<%= today %>"></label>
+          <label class="field"><span>To <em class="muted">(optional)</em></span><input type="date" name="to" min="<%= today %>"></label>
+        </div>
+        <label class="field"><span>Venue</span>
+          <select name="venue_id"><option value="all">All venues</option><% venues.forEach(v => { %><option value="<%= v.id %>"><%= v.name %></option><% }) %></select>
+        </label>
+        <label class="field"><span>Note <em class="muted">(only you and our team see it)</em></span><input name="note" maxlength="200" placeholder="Private event"></label>
+        <button class="btn">Close these dates</button>
+        <p class="rx-quiet">Nights that are already booked can’t be closed.</p>
+      </form>
+    </section>
+    <section class="rx-card rx-flush">
+      <div class="rx-card-h"><h2>Upcoming closed dates</h2></div>
+      <% if (!closed.length) { %><p class="rx-quiet rx-pad">None. Every night is open for bookings.</p><% } else { %>
+        <ul class="rx-rows">
+          <% closed.forEach(c => { %>
+            <li>
+              <span class="rx-row-t"><strong><%= fmt.longDate(c.date) %></strong><small><%= c.venue_name || 'All venues' %><%= c.note ? ` · ${c.note}` : '' %></small></span>
+              <form method="post" action="/restaurant/closed-dates/<%= c.id %>/delete" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-ghost">Reopen</button></form>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </section>
+  </div>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

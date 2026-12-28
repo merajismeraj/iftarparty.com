@@ -9,6 +9,7 @@ const payments = require('../services/payments');
 const invites = require('../services/invites');
 const settings = require('../services/settings');
 const audit = require('../services/audit');
+const fees = require('../services/fees');
 const money = require('../services/money');
 const reviews = require('../services/reviews');
 const unclaimed = require('../services/unclaimed');
@@ -337,7 +338,7 @@ module.exports = (db) => {
        WHERE a.entity_type = 'restaurant' AND a.entity_id = ? ORDER BY a.id DESC LIMIT 20`
     ).all(r.id);
     res.render('admin/restaurant', { title: r.name, r, venues, menus, bookings, upcoming, log, statuses: RESTAURANT_STATUSES, waitlist: await waitlist.list(db, r.id), bookable: await waitlist.isBookable(db, r.id),
-      needsLocation: !sunset.placeCoords(r) && !sunset.isKnownCity(r.city), notes: await notesFor('restaurant', r.id) });
+      needsLocation: !sunset.placeCoords(r) && !sunset.isKnownCity(r.city), notes: await notesFor('restaurant', r.id), fee: await fees.latest(db, r.id) });
   });
 
   /** Email the owner a link to set a password (for owners added by an admin, or who lost access). */
@@ -391,6 +392,15 @@ module.exports = (db) => {
   });
 
   // Send the current listing-status email and WhatsApp again (e.g. after a WhatsApp outage).
+  router.post('/restaurants/:id/fee-waive', async (req, res) => {
+    const r = await db.prepare('SELECT * FROM restaurants WHERE id = ?').get(req.params.id);
+    if (!r) return notFound(res, 'Restaurant');
+    await db.prepare('UPDATE restaurants SET fee_waived = 1 WHERE id = ? AND fee_paid_at IS NULL').run(r.id);
+    await audit.log(db, req.user.id, 'restaurant.fee_waive', 'restaurant', r.id, money.format(r.fee_due));
+    req.flash('success', `Onboarding fee waived for ${r.name}.`);
+    res.redirect(`/admin/restaurants/${r.id}`);
+  });
+
   router.post('/restaurants/:id/status-resend', async (req, res) => {
     const r = await db.prepare('SELECT * FROM restaurants WHERE id = ?').get(req.params.id);
     if (!r) return notFound(res, 'Restaurant');

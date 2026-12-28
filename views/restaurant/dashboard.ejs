@@ -1,144 +1,182 @@
-<%- include('../partials/head') %>
-<section class="wrap section">
-  <div class="section-head">
+<%- include('_open') %>
+<%
+  const first = (user.name || '').split(' ')[0];
+  const doneSteps = steps.filter(s => s.done).length;
+  const next = bookings[0];
+  const dayDiff = (d) => Math.round((new Date(`${d}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000);
+  const when = (d) => { const n = dayDiff(d); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`; };
+  const dt = (d, o) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { ...o, timeZone: 'UTC' });
+  const digits = (p) => String(p || '').replace(/\D/g, '');
+  const maxGuests = Math.max(1, ...days.map(d => d.guests));
+  const lv = (g) => (g ? Math.max(1, Math.ceil((g / maxGuests) * 4)) : 0);
+%>
+<section class="rx-page">
+  <header class="rx-head">
     <div>
-      <p class="eyebrow dark">Restaurant dashboard</p>
-      <h1><%= restaurant.name %></h1>
-      <p class="muted"><%= [restaurant.area, restaurant.city].filter(Boolean).join(', ') %><%= rating.count ? ` · ★ ${rating.avg}` : '' %></p>
+      <p class="rx-hello">Assalamu alaikum<%= first ? `, ${first}` : '' %></p>
+      <h1>Overview</h1>
     </div>
-    <div class="btn-row">
-      <a class="btn" href="/restaurant/venues/new">+ Add venue</a>
-      <a class="btn btn-ghost" href="/restaurant/menus/new">+ Set menu</a>
-      <a class="btn btn-ghost" href="/restaurant/menus/new?kind=package">+ Package</a>
-      <a class="btn btn-ghost" href="/restaurant/dishes">Dish catalogue</a>
-      <a class="btn btn-ghost" href="/restaurant/addons/new">+ Extra</a>
+    <div class="rx-actions">
+      <% if (shareUrl) { %><a class="btn btn-ghost btn-small" href="<%= shareUrl %>" target="_blank" rel="noopener">View listing <svg class="rx-i rx-i-s" aria-hidden="true"><use href="#r-ext"/></svg></a><% } %>
+      <a class="btn btn-small" href="/restaurant/venues/new">Add a venue</a>
     </div>
-  </div>
+  </header>
 
-  <%- include('_tabs') %>
-  <% if (restaurant.status === 'pending') { %>
-    <div class="flash flash-info"><strong>Your listing is under review.</strong> Add your venues, menus and payout details now – hosts will see you as soon as our team approves your restaurant.</div>
+  <% const feeOwed = restaurant.fee_due > 0 && !restaurant.fee_paid_at && !restaurant.fee_waived; %>
+  <% if (feeOwed) { %>
+    <div class="rx-card rx-fee">
+      <div><h2>Pay the onboarding fee to go live</h2><p>A one-time <%= money.format(restaurant.fee_due) %> for restaurants and cafés. Our team reviews your listing as soon as it’s paid.</p></div>
+      <% if (!locals.managing) { %><a class="btn" href="/restaurant/fee">Pay <%= money.format(restaurant.fee_due) %></a><% } else { %><span class="rx-quiet">Not paid yet</span><% } %>
+    </div>
+  <% } else if (restaurant.status === 'pending') { %>
+    <div class="rx-note"><strong>Your listing is in review.</strong> Our team usually approves new restaurants within 24 hours. Set everything up meanwhile; hosts see you the moment it’s approved.</div>
   <% } else if (restaurant.status !== 'approved') { %>
-    <div class="flash flash-error"><strong>Your listing is <%= restaurant.status %>.</strong> Hosts can’t find or book your venues.<%= restaurant.status_note ? ` Reason: ${restaurant.status_note}` : '' %> Contact <%= legal.email %>.</div>
+    <div class="rx-note rx-note-bad"><strong>Your listing is <%= restaurant.status %>.</strong> Hosts can’t find or book your venues.<%= restaurant.status_note ? ` Reason: ${restaurant.status_note}.` : '' %> Write to <a href="mailto:<%= legal.email %>"><%= legal.email %></a>.</div>
   <% } %>
   <% if (locals.needsLocation) { %>
-    <div class="flash flash-error">We don’t recognise the city “<%= restaurant.city %>”, so Iftar times for your venues may be wrong. <a href="/restaurant/profile#location">Add your map location</a> to fix them.</div>
-  <% } %>
-  <% if (!restaurant.payout_upi && !restaurant.payout_account) { %>
-    <div class="flash flash-info">Add your <a href="/restaurant/profile#payout">payout details</a> (UPI or bank account) so we can transfer your earnings after each Iftar.</div>
-  <% } %>
-  <div class="stats">
-    <div class="stat"><span class="stat-n"><%= venues.filter(v => v.active).length %></span><span class="muted">Live venues</span></div>
-    <div class="stat"><span class="stat-n"><%= menus.filter(m => m.active).length %></span><span class="muted">Menus offered</span></div>
-    <div class="stat"><span class="stat-n"><%= bookings.length %></span><span class="muted">Upcoming parties</span></div>
-    <% if (canFinance) { %>
-    <div class="stat"><span class="stat-n"><%= money.format(stats.revenue) %></span><span class="muted">Booked revenue</span></div>
-    <div class="stat"><span class="stat-n"><%= money.format(stats.paid_out) %></span><span class="muted">Paid out to you</span></div>
-    <% } %>
-  </div>
-
-  <% if (!venues.length || !menus.length) { %>
-    <div class="flash flash-info">
-      <strong>Finish setting up:</strong>
-      <%= !venues.length ? 'add at least one venue with photos' : '' %><%= !venues.length && !menus.length ? ' and ' : '' %><%= !menus.length ? 'add an Iftar menu with a per-guest price' : '' %> — then you’ll appear in search.
-    </div>
+    <div class="rx-note rx-note-bad">We don’t recognise the city “<%= restaurant.city %>”, so Iftar times may be off. <a href="/restaurant/profile#location">Add your map location</a>.</div>
   <% } %>
 
-  <h2 class="h3">Upcoming Iftar parties <a class="small" href="/restaurant/bookings?show=past">Past bookings →</a></h2>
-  <% if (!bookings.length) { %>
-    <p class="muted">No upcoming bookings yet.</p>
-  <% } else { %>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Date</th><th>Party</th><th>Venue</th><th>Menu</th><th>Guests booked</th><th>RSVP yes (heads)</th><th>Payout</th></tr></thead>
-        <tbody>
-          <% bookings.forEach(b => { %>
-            <tr>
-              <td><strong><%= fmt.shortDate(b.event_date) %></strong><br><span class="muted small"><%= sessions.get(b.session).label %> · <%= fmt.time12(b.arrival_time) %><%= b.unit_label ? ` · ${seating.describe({ kind: b.unit_kind, label: b.unit_label, seats: b.unit_seats }, b.unit_qty)}` : '' %></span></td>
-              <td><%= b.title %><br><span class="muted small"><%= b.host_phone || b.host_email %></span></td>
-              <td><%= b.venue_name %></td>
-              <td><%= b.menu_name %><% if (b.dishes.length) { %><br><span class="small"><%= b.dishes.map(g => g.dishes.map(d => d.name).join(', ')).join(' · ') %></span><% } %><% if (b.addons.length) { %><br><span class="muted small">+ <%= b.addons.map(a => a.name).join(', ') %></span><% } %></td>
-              <td><%= b.guest_count %></td>
-              <td><%= b.rsvp.yes %> (<%= b.rsvp.headcount %>)</td>
-              <td><%= money.format(b.total_amount - b.platform_fee) %></td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
-    </div>
-  <% } %>
-
-  <h2 class="h3">Party venues</h2>
-  <div class="grid cards">
-    <% venues.forEach(v => { %>
-      <div class="card venue-card <%= v.active ? '' : 'inactive' %>">
-        <div class="venue-card-img">
-          <% if (v.image) { %><img src="<%= photoUrl(v.image) %>" alt="<%= v.name %>"><% } else { %><div class="img-fallback">No photo</div><% } %>
-          <% if (!v.active) { %><span class="pill pill-dark">Hidden</span><% } %>
+  <% if (doneSteps < steps.length) { %>
+    <section class="rx-card rx-setup" aria-labelledby="setup-h">
+      <div class="rx-setup-head">
+        <div>
+          <h2 id="setup-h">Finish setting up</h2>
+          <p><%= doneSteps %> of <%= steps.length %> done. <%= steps.slice(0, 3).every(s => s.done) ? 'You’re bookable. The rest helps hosts choose you.' : 'The first three put you in front of hosts.' %></p>
         </div>
-        <div class="venue-card-body">
-          <h3><%= v.name %></h3>
-          <p class="muted small"><%= v.min_pax %>–<%= v.max_pax %> guests · <%= v.hire_fee ? `${money.format(v.hire_fee)} venue fee` : 'no venue fee' %> · <%= v.upcoming %> upcoming</p>
-          <div class="btn-row">
-            <a class="btn btn-small btn-ghost" href="/restaurant/venues/<%= v.id %>/edit">Edit</a>
-            <a class="btn btn-small btn-ghost" href="/venues/<%= v.id %>">View</a>
-            <form method="post" action="/restaurant/venues/<%= v.id %>/toggle" class="inline">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-              <button class="btn btn-small btn-ghost"><%= v.active ? 'Hide' : 'List again' %></button>
-            </form>
-          </div>
-        </div>
+        <span class="rx-ring" aria-hidden="true"><svg viewBox="0 0 40 40" width="56" height="56"><circle cx="20" cy="20" r="16" fill="none" stroke="#e3eeee" stroke-width="4"/><circle cx="20" cy="20" r="16" fill="none" stroke="#13959d" stroke-width="4" stroke-linecap="round" stroke-dasharray="<%= (doneSteps / steps.length * 100.53).toFixed(1) %> 100.53" transform="rotate(-90 20 20)"/></svg><b><%= doneSteps %>/<%= steps.length %></b></span>
       </div>
-    <% }) %>
-    <a class="card add-card" href="/restaurant/venues/new"><span>+</span>Add a venue</a>
+      <ol class="rx-steps">
+        <% steps.filter(s => !s.done).forEach(s => { %>
+          <li>
+            <span class="rx-check" aria-hidden="true"></span>
+            <span class="rx-step-t"><strong><%= s.label %></strong><small><%= s.hint %></small></span>
+            <% if (s.href) { %><a class="rx-step-go" href="<%= s.href %>">Start</a><% } else if (s.key === 'email') { %>
+              <form method="post" action="/verify/resend" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="rx-step-go">Resend link</button></form>
+            <% } %>
+          </li>
+        <% }) %>
+      </ol>
+      <% if (doneSteps) { %>
+        <p class="rx-done"><% steps.filter(s => s.done).forEach(s => { %><span><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><%= s.label %></span><% }) %></p>
+      <% } %>
+    </section>
+  <% } %>
+
+  <div class="rx-kpis">
+    <div class="rx-kpi"><span>Upcoming parties</span><strong><%= stats.upcoming %></strong><small><%= next ? `Next: ${when(next.event_date).toLowerCase()}` : 'None booked yet' %></small></div>
+    <div class="rx-kpi"><span>Guests, next 30 days</span><strong><%= Number(stats.guests30).toLocaleString('en-IN') %></strong><small>Across all venues</small></div>
+    <% if (canFinance) { %>
+      <div class="rx-kpi"><span>Earnings this month</span><strong><%= money.format(stats.month_revenue) %></strong><small><%= stats.month_bookings %> booking<%= Number(stats.month_bookings) === 1 ? '' : 's' %>, after fees</small></div>
+    <% } %>
+    <div class="rx-kpi"><span>Rating</span><strong><%= rating.count ? rating.avg : '–' %><% if (rating.count) { %><em> / 5</em><% } %></strong><small><%= rating.count ? `${rating.count} review${rating.count === 1 ? '' : 's'}` : 'No reviews yet' %></small></div>
   </div>
 
-  <h2 class="h3" id="menus">Menus &amp; packages</h2>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Menu</th><th>Type</th><th>Price / guest</th><th>Min guests</th><th></th></tr></thead>
-      <tbody>
-        <% menus.forEach(m => { %>
-          <tr class="<%= m.active ? '' : 'inactive' %>">
-            <td><strong><%= m.name %></strong> <span class="pill pill-soft"><%= sessions.mealLabel(m.meal) %></span> <span class="pill pill-soft"><%= m.kind === 'package' ? 'Package' : 'Set menu' %></span><% if (!m.active) { %> <span class="pill">Not offered</span><% } %><br><span class="muted small"><%= m.kind === 'package' ? (m.rules || 'No courses set up yet – edit to add choices') : m.items.split(/\r?\n|,/).filter(s => s.trim()).slice(0, 4).join(' · ') %></span></td>
-            <td><span class="diet diet-<%= m.diet %>"><%= m.diet %></span></td>
-            <td><%= money.format(m.price_per_person) %></td>
-            <td><%= m.min_pax %></td>
-            <td class="nowrap">
-              <a class="btn btn-small btn-ghost" href="/restaurant/menus/<%= m.id %>/edit">Edit</a>
-              <form method="post" action="/restaurant/menus/<%= m.id %>/toggle" class="inline">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <button class="btn btn-small btn-ghost"><%= m.active ? 'Withdraw' : 'Offer again' %></button>
-              </form>
-            </td>
-          </tr>
-        <% }) %>
-        <% if (!menus.length) { %><tr><td colspan="5" class="muted">No menus yet. <a href="/restaurant/menus/new">Add your first Iftar menu</a>.</td></tr><% } %>
-      </tbody>
-    </table>
-  </div>
-  <h2 class="h3" id="addons">Extras &amp; add-ons</h2>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Package</th><th>Type</th><th>Price</th><th></th></tr></thead>
-      <tbody>
-        <% addons.forEach(a => { %>
-          <tr class="<%= a.active ? '' : 'inactive' %>">
-            <td><strong><%= a.name %></strong><% if (!a.active) { %> <span class="pill">Not offered</span><% } %><% if (a.description) { %><br><span class="muted small"><%= a.description %></span><% } %></td>
-            <td><%= a.category %></td>
-            <td class="nowrap"><%= money.format(a.price) %> <span class="muted small"><%= a.pricing === 'flat' ? 'per event' : 'per guest' %></span></td>
-            <td class="nowrap">
-              <a class="btn btn-small btn-ghost" href="/restaurant/addons/<%= a.id %>/edit">Edit</a>
-              <form method="post" action="/restaurant/addons/<%= a.id %>/toggle" class="inline">
-                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                <button class="btn btn-small btn-ghost"><%= a.active ? 'Withdraw' : 'Offer again' %></button>
-              </form>
-            </td>
-          </tr>
-        <% }) %>
-        <% if (!addons.length) { %><tr><td colspan="4" class="muted">No extras yet. Add a live grill, dessert counter or décor to raise your average booking value. <a href="/restaurant/addons/new">Add an extra</a>.</td></tr><% } %>
-      </tbody>
-    </table>
+  <div class="rx-grid">
+    <div class="rx-col">
+      <section class="rx-card">
+        <div class="rx-card-h"><h2>Next party</h2><a href="/restaurant/bookings">All bookings</a></div>
+        <% if (!next) { %>
+          <div class="rx-empty">
+            <p><strong>No parties booked yet.</strong></p>
+            <p><%= venues.some(v => v.active) && menus.some(m => m.active) ? 'Share your listing link with regulars and on Instagram to get the first booking.' : 'Add a venue and a menu so hosts can book you.' %></p>
+          </div>
+        <% } else { %>
+          <% const pct = Math.min(100, Math.round(next.rsvp.headcount / Math.max(1, next.guest_count) * 100)); %>
+          <article class="rx-next">
+            <div class="rx-date" aria-hidden="true"><small><%= dt(next.event_date, { weekday: 'short' }) %></small><b><%= dt(next.event_date, { day: 'numeric' }) %></b><small><%= dt(next.event_date, { month: 'short' }) %></small></div>
+            <div class="rx-next-b">
+              <p class="rx-when"><%= when(next.event_date) %> · <%= sessions.get(next.session).label %>, guests arrive <%= fmt.time12(next.arrival_time) %></p>
+              <h3><%= next.title %></h3>
+              <p class="rx-meta"><%= next.venue_name %><%= next.unit_label ? ` · ${seating.describe({ kind: next.unit_kind, label: next.unit_label, seats: next.unit_seats }, next.unit_qty)}` : '' %> · <%= next.menu_name %></p>
+              <% if (next.dishes && next.dishes.length) { %><p class="rx-dishes"><%= next.dishes.map(g => g.dishes.map(d => d.name).join(', ')).join(' · ') %></p><% } %>
+              <% if (next.addons && next.addons.length) { %><p class="rx-dishes">Extras: <%= next.addons.map(a => a.name).join(', ') %></p><% } %>
+              <div class="rx-rsvp">
+                <div class="rx-rsvp-n"><span><strong><%= next.guest_count %></strong> booked</span><span><strong><%= next.rsvp.headcount %></strong> confirmed by RSVP</span></div>
+                <div class="rx-bar"><i class="w-<%= Math.round(pct / 5) * 5 %>"></i></div>
+              </div>
+              <div class="rx-host">
+                <span>Host: <strong><%= next.host_name %></strong></span>
+                <% if (next.host_phone) { %>
+                  <a class="btn btn-ghost btn-small" href="tel:<%= next.host_phone %>">Call</a>
+                  <a class="btn btn-ghost btn-small" href="https://wa.me/<%= digits(next.host_phone) %>" target="_blank" rel="noopener">WhatsApp</a>
+                <% } else { %><a class="btn btn-ghost btn-small" href="mailto:<%= next.host_email %>">Email</a><% } %>
+              </div>
+            </div>
+          </article>
+        <% } %>
+      </section>
+
+      <% if (bookings.length > 1) { %>
+        <section class="rx-card rx-flush">
+          <div class="rx-card-h"><h2>Coming up</h2><a href="/restaurant/bookings">See all</a></div>
+          <ul class="rx-rows">
+            <% bookings.slice(1, 7).forEach(b => { %>
+              <li>
+                <span class="rx-chip-d"><b><%= dt(b.event_date, { day: 'numeric' }) %></b><%= dt(b.event_date, { month: 'short' }) %></span>
+                <span class="rx-row-t"><strong><%= b.title %></strong><small><%= dt(b.event_date, { weekday: 'long' }) %> · <%= fmt.time12(b.arrival_time) %> · <%= b.venue_name %></small></span>
+                <span class="rx-row-n"><strong><%= b.guest_count %></strong><small>guests</small></span>
+                <% if (canFinance) { %><span class="rx-row-n rx-hide-s"><strong><%= money.format(b.total_amount - b.platform_fee) %></strong><small>payout</small></span><% } %>
+              </li>
+            <% }) %>
+          </ul>
+        </section>
+      <% } %>
+    </div>
+
+    <div class="rx-col">
+      <section class="rx-card">
+        <div class="rx-card-h"><h2>Next 14 nights</h2><a href="/restaurant/calendar">Calendar</a></div>
+        <ol class="rx-days">
+          <% days.forEach(d => { %>
+            <li class="<%= d.closed ? 'closed' : '' %> <%= d.date === today ? 'today' : '' %>" title="<%= d.closed ? 'Closed' : d.parties ? `${d.parties} part${d.parties === 1 ? 'y' : 'ies'}, ${d.guests} guests` : 'Open' %>">
+              <small><%= dt(d.date, { weekday: 'narrow' }) %></small>
+              <span class="rx-col-bar"><i class="lv-<%= d.closed ? 0 : lv(d.guests) %>"></i></span>
+              <b><%= dt(d.date, { day: 'numeric' }) %></b>
+              <em><%= d.closed ? '×' : d.guests || '' %></em>
+            </li>
+          <% }) %>
+        </ol>
+        <p class="rx-legend"><span><i class="k-g"></i>Guests booked</span><span><i class="k-x"></i>Closed</span></p>
+      </section>
+
+      <% if (canFinance) { %>
+        <section class="rx-card">
+          <div class="rx-card-h"><h2>Money</h2><a href="/restaurant/payouts">Payouts</a></div>
+          <dl class="rx-money">
+            <div><dt>Due to you</dt><dd><%= money.format(stats.owed) %></dd></div>
+            <div><dt>Paid out so far</dt><dd><%= money.format(stats.paid_out) %></dd></div>
+            <div><dt>All bookings, after fees</dt><dd><%= money.format(stats.revenue) %></dd></div>
+          </dl>
+          <% if (!restaurant.payout_upi && !restaurant.payout_account) { %><p class="rx-warn">Add <a href="/restaurant/profile#payout">payout details</a> so we can transfer your earnings.</p><% } %>
+        </section>
+      <% } %>
+
+      <section class="rx-card">
+        <div class="rx-card-h"><h2>Latest reviews</h2><a href="/restaurant/reviews">All</a></div>
+        <% if (!recentReviews.length) { %>
+          <p class="rx-quiet">Hosts are asked to review after their Iftar. Reviews appear here once our team checks them.</p>
+        <% } else { %>
+          <ul class="rx-reviews">
+            <% recentReviews.forEach(rv => { %>
+              <li>
+                <div class="rx-rv-h"><span class="rx-stars" aria-label="<%= rv.rating %> out of 5"><%= '★'.repeat(rv.rating) %><span><%= '★'.repeat(5 - rv.rating) %></span></span><small><%= rv.author %></small></div>
+                <% if (rv.body) { %><p><%= rv.body.length > 140 ? rv.body.slice(0, 140) + '…' : rv.body %></p><% } %>
+                <% if (rv.reply_status === 'none') { %><a href="/restaurant/reviews#review-<%= rv.id %>">Reply</a><% } %>
+              </li>
+            <% }) %>
+          </ul>
+        <% } %>
+      </section>
+
+      <% if (shareUrl) { %>
+        <section class="rx-card rx-share">
+          <h2>Share your listing</h2>
+          <p>Send this link to regulars, or put it in your Instagram bio. Hosts book and pay online.</p>
+          <div class="rx-copy"><input readonly value="<%= shareUrl %>" aria-label="Listing link"><button type="button" class="btn btn-small" data-copy="<%= shareUrl %>">Copy</button></div>
+        </section>
+      <% } %>
+    </div>
   </div>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

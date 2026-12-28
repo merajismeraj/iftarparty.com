@@ -1,17 +1,18 @@
-<%- include('../partials/head') %>
-<section class="wrap section">
-  <p class="eyebrow dark"><%= restaurant.name %></p>
-  <h1>Bookings</h1>
-  <%- include('_tabs') %>
-  <nav class="tabs" aria-label="Show">
+<%- include('_open') %>
+<section class="rx-page">
+  <header class="rx-head">
+    <div><h1>Bookings</h1><p class="rx-lead">Every confirmed party at your venues, with guest numbers, menu choices and your payout.</p></div>
+    <div class="rx-actions"><a class="btn btn-ghost btn-small" href="/restaurant/bookings.csv?show=<%= show %>" download>Download CSV</a></div>
+  </header>
+  <nav class="rx-seg" aria-label="Show">
     <% [['upcoming', 'Upcoming'], ['past', 'Past'], ['cancelled', 'Cancelled']].forEach(([k, label]) => { %>
       <a href="?show=<%= k %>" class="<%= show === k ? 'on' : '' %>"><%= label %></a>
     <% }) %>
   </nav>
   <% if (!bookings.length) { %>
-    <p class="muted">No <%= show %> bookings.</p>
+    <div class="rx-card rx-empty"><p><strong>No <%= show %> bookings.</strong></p><% if (show === 'upcoming') { %><p>New bookings appear here the moment a host pays. You also get them on WhatsApp and email.</p><% } %></div>
   <% } else { %>
-    <div class="table-wrap"><table>
+    <div class="table-wrap rx-table"><table>
       <thead><tr><th>Date</th><th>Party</th><th>Venue</th><th>Menu</th><th>Guests</th><th>RSVP yes (heads)</th><th>Your payout</th></tr></thead>
       <tbody><% bookings.forEach(b => { %>
         <tr>
@@ -27,4 +28,4 @@
     </table></div>
   <% } %>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

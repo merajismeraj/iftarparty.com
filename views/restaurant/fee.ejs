@@ -1,0 +1,48 @@
+<%- include('../partials/head', { bare: true, noFlash: true }) %>
+<% const demo = locals.demoOrder; %>
+<div class="ob">
+  <header class="ob-top">
+    <a class="brand brand-mark" href="/">iftarparty.com</a>
+    <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Sign out</button></form>
+  </header>
+  <div class="ob-stage">
+    <div class="ob-card fee">
+      <% if (demo) { %><p class="fee-demo">Test payment. Cashfree isn’t connected here, so nothing is charged.</p><% } %>
+      <p class="ob-kick">Last step</p>
+      <h1 class="ob-q">Activate your listing</h1>
+      <p class="ob-sub">A one-time onboarding fee to list <strong><%= restaurant.name %></strong> on IftarParty. Our team reviews your listing once it’s paid.</p>
+      <%- include('../partials/flash') %>
+
+      <div class="fee-bill">
+        <div class="fee-line"><span>Onboarding fee<small>One-time, for restaurants and cafés</small></span><strong><%= money.format(amount) %></strong></div>
+        <ul class="fee-inc">
+          <li>Your listing checked and set live by our team</li>
+          <li>Bookings paid upfront by hosts, online</li>
+          <li>New-booking alerts on WhatsApp and email</li>
+          <li>Payouts to your bank after each event</li>
+        </ul>
+        <div class="fee-total"><span>To pay now</span><strong><%= money.format(amount) %></strong></div>
+      </div>
+
+      <% if (demo) { %>
+        <form method="post" action="/restaurant/fee/demo">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="order_id" value="<%= demo %>">
+          <button class="btn ob-btn">Complete test payment</button>
+        </form>
+        <p class="fee-fine"><a href="/restaurant/fee">← Back</a></p>
+      <% } else { %>
+        <form method="post" action="/restaurant/fee">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <% if (needsPhone) { %>
+            <label class="field"><span>Mobile number <em class="muted">(for the payment receipt)</em></span><input type="tel" name="phone" inputmode="tel" autocomplete="tel" required placeholder="98765 43210"></label>
+          <% } %>
+          <button class="btn ob-btn">Pay <%= money.format(amount) %> <span aria-hidden="true">→</span></button>
+        </form>
+        <p class="fee-secure"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Secure payment by Cashfree · UPI, cards, netbanking and wallets</p>
+        <p class="fee-fine"><a href="/restaurant">Pay later and look around the dashboard</a></p>
+      <% } %>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot', { bare: true }) %>

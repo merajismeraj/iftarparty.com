@@ -1,0 +1,77 @@
+<%- include('../partials/head', { bare: true, noFlash: true }) %>
+<%
+  const isRest = user.role === 'restaurant';
+  const first = (user.name || '').split(' ')[0];
+  const Q = {
+    name: ['What’s your name?', isRest ? 'So our partner team knows who to talk to.' : 'Your invites will read “Iftar Party by …”.'],
+    phone: [first ? `Your mobile number, ${first}` : 'Your mobile number', isRest ? 'New bookings and payout updates come here on WhatsApp.' : 'Booking updates and receipts come here on WhatsApp.'],
+    rname: ['What’s your restaurant called?', 'As your guests know it. This is the name hosts see in search.'],
+    kind: ['What kind of place is it?', 'Pick the closest. It helps hosts find the right setting.'],
+    place: ['Where is it?', 'Hosts search by city and area.'],
+    cuisine: ['What do you serve?', 'Pick all that apply. You can change this later.'],
+  }[step];
+  const isLast = index === steps.length - 1;
+  const prev = index > 0 ? steps[index - 1] : null;
+  const ico = {
+    restaurant: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M16 3c-1.7 1.2-2.5 3.4-2.5 6.5V13h2.5v8"/>',
+    cafe: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',
+  };
+%>
+<div class="ob">
+  <header class="ob-top">
+    <a class="brand brand-mark" href="/">iftarparty.com</a>
+    <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Sign out</button></form>
+  </header>
+  <ol class="ob-progress" aria-label="Step <%= index + 1 %> of <%= steps.length %>">
+    <% steps.forEach((s, i) => { %><li class="<%= i < index ? 'done' : i === index ? 'on' : '' %>"></li><% }) %>
+  </ol>
+  <div class="ob-stage">
+    <form class="ob-card ob-<%= step %>" method="post" action="/welcome">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="step" value="<%= step %>">
+      <div class="ob-meta">
+        <% if (prev) { %><a class="ob-back" href="/welcome?step=<%= prev %>">← Back</a><% } else { %><span></span><% } %>
+        <span><%= index + 1 %> of <%= steps.length %></span>
+      </div>
+      <h1 class="ob-q"><%= Q[0] %></h1>
+      <p class="ob-sub"><%= Q[1] %></p>
+      <%- include('../partials/errors') %>
+
+      <% if (step === 'name') { %>
+        <input class="ob-big" name="name" required minlength="2" maxlength="80" autocomplete="name" autofocus placeholder="Full name" value="<%= user.name || '' %>">
+      <% } else if (step === 'phone') { %>
+        <div class="ob-phone"><span>+91</span><input class="ob-big" type="tel" name="phone" required inputmode="tel" autocomplete="tel-national" autofocus placeholder="98765 43210" value="<%= (user.phone || '').replace(/^\+91/, '') %>"></div>
+      <% } else if (step === 'rname') { %>
+        <input class="ob-big" name="restaurant_name" required minlength="2" maxlength="120" autocomplete="organization" autofocus placeholder="Restaurant name" value="<%= draft.restaurant_name || '' %>">
+      <% } else if (step === 'kind') { %>
+        <div class="ob-kinds">
+          <% kinds.forEach(([k, label, text]) => { %>
+            <label class="ob-kind">
+              <input type="radio" name="kind" value="<%= k %>" required <%= draft.kind === k ? 'checked' : '' %>>
+              <span class="ob-kind-in">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><%- ico[k] %></svg>
+                <strong><%= label %></strong><small><%= text %></small>
+              </span>
+            </label>
+          <% }) %>
+        </div>
+      <% } else if (step === 'place') { %>
+        <div class="ob-fields">
+          <label class="au-field"><span>City</span><input name="city" required list="ob-cities" autocomplete="address-level2" autofocus placeholder="Hyderabad" value="<%= draft.city || '' %>"></label>
+          <datalist id="ob-cities"><% cities.forEach(c => { %><option value="<%= c %>"><% }) %></datalist>
+          <label class="au-field"><span>Area or locality</span><input name="area" autocomplete="address-level3" placeholder="Banjara Hills" value="<%= draft.area || '' %>"></label>
+          <label class="au-field"><span>Street address <em>optional</em></span><input name="address" autocomplete="street-address" placeholder="Road No. 12, near …" value="<%= draft.address || '' %>"></label>
+        </div>
+      <% } else if (step === 'cuisine') { %>
+        <% const picked = String(draft.cuisine || '').split(',').map(s => s.trim()); %>
+        <div class="ob-chips">
+          <% cuisines.forEach(c => { %><label><input type="checkbox" name="cuisine" value="<%= c %>" <%= picked.includes(c) ? 'checked' : '' %>><span><%= c %></span></label><% }) %>
+        </div>
+        <label class="au-field"><span>Something else? <em>optional</em></span><input name="cuisine_other" placeholder="e.g. Kerala, Yemeni" value="<%= picked.filter(c => c && !cuisines.includes(c)).join(', ') %>"></label>
+      <% } %>
+
+      <button class="btn ob-btn"><%= isLast ? (isRest ? 'Create my listing' : 'Finish') : 'Continue' %> <span aria-hidden="true">→</span></button>
+    </form>
+  </div>
+</div>
+<%- include('../partials/foot', { bare: true }) %>

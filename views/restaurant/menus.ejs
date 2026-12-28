@@ -1,0 +1,41 @@
+<%- include('_open') %>
+<section class="rx-page">
+  <header class="rx-head">
+    <div><h1>Menus &amp; packages</h1><p class="rx-lead">Set menus have fixed dishes. Packages let hosts pick dishes from your catalogue, course by course.</p></div>
+    <div class="rx-actions">
+      <a class="btn btn-ghost btn-small" href="/restaurant/dishes">Dish catalogue</a>
+      <a class="btn btn-ghost btn-small" href="/restaurant/menus/new?kind=package">New package</a>
+      <a class="btn btn-small" href="/restaurant/menus/new">New set menu</a>
+    </div>
+  </header>
+  <% if (!menus.length) { %>
+    <div class="rx-card rx-empty rx-empty-big">
+      <p><strong>No menus yet.</strong></p>
+      <p>Hosts choose a menu when they book. Start with your most popular Iftar spread and a per-guest price.</p>
+      <a class="btn" href="/restaurant/menus/new">Add your first menu</a>
+    </div>
+  <% } else { %>
+    <div class="rx-card rx-flush">
+      <ul class="rx-menu-list">
+        <% menus.forEach(m => { %>
+          <li class="<%= m.active ? '' : 'off' %>">
+            <div class="rx-menu-t">
+              <strong><%= m.name %></strong>
+              <span class="rx-tags"><span><%= sessions.mealLabel(m.meal) %></span><span><%= m.kind === 'package' ? 'Package' : 'Set menu' %></span><span class="diet diet-<%= m.diet %>"><%= m.diet %></span><% if (!m.active) { %><span class="rx-tag-off">Not offered</span><% } %></span>
+              <small><%= m.kind === 'package' ? (m.rules || 'No courses yet. Edit to add choices.') : m.items.split(/\r?\n|,/).filter(s => s.trim()).slice(0, 5).join(' · ') %></small>
+            </div>
+            <div class="rx-menu-p"><strong><%= money.format(m.price_per_person) %></strong><small>per guest · min <%= m.min_pax %></small></div>
+            <div class="rx-menu-a">
+              <a class="btn btn-small btn-ghost" href="/restaurant/menus/<%= m.id %>/edit">Edit</a>
+              <form method="post" action="/restaurant/menus/<%= m.id %>/toggle" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-small btn-ghost"><%= m.active ? 'Withdraw' : 'Offer again' %></button>
+              </form>
+            </div>
+          </li>
+        <% }) %>
+      </ul>
+    </div>
+  <% } %>
+</section>
+<%- include('_close') %>

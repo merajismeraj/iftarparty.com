@@ -1,6 +1,6 @@
-<%- include('../partials/head') %>
-<section class="wrap section">
-  <p class="crumbs"><a href="/restaurant">Dashboard</a> › Dish catalogue</p>
+<%- include('_open') %>
+<section class="rx-page">
+  <p class="crumbs"><a href="/restaurant/menus">Menus</a> › Dish catalogue</p>
   <div class="section-head">
     <div><h1>Dish catalogue</h1>
       <p class="muted">List every dish you can serve. Then build packages (e.g. Silver, Gold, Platinum) that let hosts pick a set number of dishes per course. Marking a dish unavailable removes it from every package instantly.</p></div>
@@ -39,4 +39,4 @@
     <% } %>
   <% }) %>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

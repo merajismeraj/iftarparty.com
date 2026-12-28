@@ -122,7 +122,7 @@ describe('Iftar only / Iftar & Dinner / Dinner only', () => {
     await owner.post('/restaurant/menus').type('form')
       .send({ _csrf: token, meal: 'combo', name: 'Grand Combo', price_per_person: '1499', min_pax: '10', diet: 'non-veg', items: 'Dates\nHaleem\nBiryani' }).expect(303);
     assert.equal((await db.prepare(`SELECT meal FROM menus WHERE name = 'Grand Combo'`).get()).meal, 'combo');
-    assert.match((await owner.get('/restaurant').expect(200)).text, /Grand Combo<\/strong> <span class="pill pill-soft">Iftar &amp; Dinner combo/);
+    assert.match((await owner.get('/restaurant/menus').expect(200)).text, /Grand Combo<\/strong>\s*<span class="rx-tags"><span>Iftar &amp; Dinner combo/);
     assert.equal(sessions.normalizeMeal('nonsense'), 'iftar');
   });
 });
