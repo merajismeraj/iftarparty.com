@@ -77,6 +77,11 @@ function whatsapp() {
   const all = waMessages.MESSAGES;
   const on = all.filter((m) => waMessages.enabled(m.key));
   const off = all.filter((m) => !waMessages.enabled(m.key));
+  // AiSensy's API Campaign key is a JWT ("eyJ…", several hundred characters). Anything else is the wrong key.
+  if (prov === 'aisensy' && !/^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(w.aisensy.apiKey)) {
+    return check('whatsapp', 'WhatsApp', 'fail', `AISENSY_API_KEY doesn’t look like an AiSensy API key (${w.aisensy.apiKey.length} characters, starts “${w.aisensy.apiKey.slice(0, 3)}…”), so AiSensy will answer 401 Unauthorized.`,
+      'In AiSensy open Manage → Developer API (API Campaign key), copy the whole key (it starts with “eyJ”), paste it into AISENSY_API_KEY in Vercel → Settings → Environment Variables (Production), then redeploy.');
+  }
   const via = prov === 'aisensy' ? 'AiSensy' : `Meta Cloud API${w.appSecret && w.verifyToken ? ' (delivery receipts on)' : ''}`;
   const teamNote = config.alertWhatsApp.length ? `Team alerts go to ${config.alertWhatsApp.length} number${config.alertWhatsApp.length === 1 ? '' : 's'} (ALERT_WHATSAPP).` : 'ALERT_WHATSAPP is not set, so team alerts (host requests, errors) go by email only.';
   const fix = [
@@ -163,4 +168,4 @@ function whatsappTests() {
     .map((m) => ({ key: m.key, label: m.label, ...waMessages.names(m.key), params: m.sample }));
 }
 
-module.exports = { runAll, whatsappTests, whatsappTable };
+module.exports = { runAll, whatsappTests, whatsappTable, whatsappCheck: whatsapp };
