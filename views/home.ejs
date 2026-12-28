@@ -7,7 +7,6 @@
 <section class="hx">
   <div class="wrap hx-in">
     <div class="hx-copy">
-      <% if (liveCount) { %><p class="hx-kick"><i aria-hidden="true"></i><%= liveCount %> restaurant<%= liveCount === 1 ? '' : 's' %> taking Iftar bookings</p><% } %>
       <% const hpi = site.highlight ? site.headline.indexOf(site.highlight) : -1; const hp = hpi < 0 ? [site.headline, '', ''] : [site.headline.slice(0, hpi), site.highlight, site.headline.slice(hpi + site.highlight.length)]; %>
       <h1><%= hp[0] %><% if (hp[1]) { %><em><%= hp[1] %></em><% } %><%= hp[2] %></h1>
       <% if (site.lead) { %><p class="hx-lead"><%= site.lead %></p><% } %>

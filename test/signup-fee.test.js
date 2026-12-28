@@ -205,4 +205,14 @@ describe('restaurant workspace pages', () => {
     assert.match(csv.headers['content-type'], /text\/csv/);
     assert.match(csv.text, /^Booking,Date,Arrival,Party,Host/);
   });
+
+  test('the venue page calendar greys out nights the restaurant closed', async () => {
+    const { db, app } = makeApp();
+    const fx = await seedMarketplace(db);
+    const { futureDate } = require('./helpers');
+    const day = futureDate(20);
+    await db.prepare('INSERT INTO closed_dates (restaurant_id, venue_id, date) VALUES (?, NULL, ?)').run(fx.restaurantId, day);
+    const page = (await request(app).get(`/venues/${fx.venueId}`).expect(200)).text;
+    assert.match(page, new RegExp(`data-availability data-closed="${day}"`));
+  });
 });

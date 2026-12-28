@@ -621,8 +621,142 @@ document.documentElement.classList.add('js');
     });
   }
 
+
+  /* ---------- Date picker ----------
+     Replaces the browser's date box with a small calendar. The real <input type="date"> stays in the
+     form (invisible, under the button) so values, `required` and change listeners keep working. */
+  const DP_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const DP_DAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  const dpParse = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null; };
+  const dpIso = (d) => d.toISOString().slice(0, 10);
+  const dpLabel = (iso) => {
+    const d = dpParse(iso);
+    if (!d) return '';
+    const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()];
+    return `${wd}, ${d.getUTCDate()} ${DP_MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCFullYear()}`;
+  };
+  let dpOpen = null;
+  function closeDatePicker(focusTrigger) {
+    if (!dpOpen) return;
+    const { pop, scrim, btn } = dpOpen;
+    pop.hidden = true; scrim.hidden = true; btn.setAttribute('aria-expanded', 'false');
+    dpOpen = null;
+    if (focusTrigger) btn.focus();
+  }
+  document.addEventListener('mousedown', (e) => { if (dpOpen && !dpOpen.wrap.contains(e.target)) closeDatePicker(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dpOpen) closeDatePicker(true); });
+
+  function initDatePicker(input) {
+    if (input.dataset.dpReady) return;
+    input.dataset.dpReady = '1';
+    const closed = new Set((input.dataset.closed || '').split(',').filter(Boolean));
+    const wrap = document.createElement('span');
+    wrap.className = 'dp-wrap';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    input.classList.add('dp-native');
+    input.tabIndex = -1;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dp-trigger';
+    btn.setAttribute('aria-haspopup', 'dialog');
+    btn.setAttribute('aria-expanded', 'false');
+    wrap.appendChild(btn);
+    const scrim = document.createElement('span');
+    scrim.className = 'dp-scrim';
+    scrim.hidden = true;
+    wrap.appendChild(scrim);
+    const pop = document.createElement('div');
+    pop.className = 'dp';
+    pop.hidden = true;
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Choose a date');
+    wrap.appendChild(pop);
+    scrim.addEventListener('click', () => closeDatePicker(true));
+
+    const today = input.min && dpParse(input.min) ? input.min : dpIso(new Date(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())));
+    let view;
+    const sync = () => {
+      btn.innerHTML = '';
+      const t = document.createElement('span');
+      t.textContent = input.value ? dpLabel(input.value) : (input.dataset.placeholder || 'Choose a date');
+      if (!input.value) btn.classList.add('is-empty'); else btn.classList.remove('is-empty');
+      btn.appendChild(t);
+      btn.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>');
+    };
+    const off = (iso) => (input.min && iso < input.min) || (input.max && iso > input.max) || closed.has(iso);
+    const render = () => {
+      const y = view.getUTCFullYear();
+      const m = view.getUTCMonth();
+      const first = new Date(Date.UTC(y, m, 1));
+      const lead = (first.getUTCDay() + 6) % 7;
+      const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      const minMonth = input.min ? input.min.slice(0, 7) : '';
+      const thisMonth = dpIso(first).slice(0, 7);
+      let html = `<div class="dp-head"><button type="button" class="dp-nav" data-dp-step="-1" aria-label="Previous month" ${minMonth && thisMonth <= minMonth ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>`
+        + `<strong>${DP_MONTHS[m]} <span>${y}</span></strong>`
+        + `<button type="button" class="dp-nav" data-dp-step="1" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>`
+        + `<div class="dp-grid" role="grid">${DP_DAYS.map((d) => `<span class="dp-wd" aria-hidden="true">${d}</span>`).join('')}`;
+      for (let i = 0; i < lead; i++) html += '<span></span>';
+      for (let d = 1; d <= days; d++) {
+        const iso = dpIso(new Date(Date.UTC(y, m, d)));
+        const cls = ['dp-day', iso === today ? 'is-today' : '', iso === input.value ? 'is-on' : '', closed.has(iso) ? 'is-closed' : ''].filter(Boolean).join(' ');
+        html += `<button type="button" class="${cls}" data-dp-date="${iso}" ${off(iso) ? 'disabled' : ''} aria-pressed="${iso === input.value}" aria-label="${dpLabel(iso)}${closed.has(iso) ? ', closed' : ''}">${d}</button>`;
+      }
+      html += '</div>';
+      if (closed.size) html += '<p class="dp-foot"><i></i>Closed by the restaurant</p>';
+      pop.innerHTML = html;
+    };
+    const focusDay = (iso) => {
+      const el = pop.querySelector(`[data-dp-date="${iso}"]:not(:disabled)`) || pop.querySelector('.dp-day:not(:disabled)');
+      if (el) el.focus();
+    };
+    const open = () => {
+      if (dpOpen && dpOpen.pop !== pop) closeDatePicker(false);
+      const start = dpParse(input.value) || dpParse(today);
+      view = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+      render();
+      pop.hidden = false;
+      scrim.hidden = false;
+      const r = wrap.getBoundingClientRect();
+      pop.classList.toggle('dp-right', r.left + 312 > window.innerWidth - 8);
+      pop.classList.toggle('dp-up', r.bottom + 360 > window.innerHeight && r.top > 380);
+      btn.setAttribute('aria-expanded', 'true');
+      dpOpen = { pop, scrim, btn, wrap };
+      focusDay(input.value || today);
+    };
+    btn.addEventListener('click', () => (pop.hidden ? open() : closeDatePicker(true)));
+    input.addEventListener('focus', () => { if (pop.hidden) open(); });
+    input.addEventListener('invalid', () => btn.classList.add('is-invalid'));
+    pop.addEventListener('click', (e) => {
+      const step = e.target.closest('[data-dp-step]');
+      if (step) { view = new Date(Date.UTC(view.getUTCFullYear(), view.getUTCMonth() + Number(step.dataset.dpStep), 1)); render(); return; }
+      const day = e.target.closest('[data-dp-date]');
+      if (!day || day.disabled) return;
+      input.value = day.dataset.dpDate;
+      btn.classList.remove('is-invalid');
+      sync();
+      closeDatePicker(true);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    pop.addEventListener('keydown', (e) => {
+      const cur = e.target.closest('[data-dp-date]');
+      const move = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (!cur || !move) return;
+      e.preventDefault();
+      const next = dpParse(cur.dataset.dpDate);
+      next.setUTCDate(next.getUTCDate() + move);
+      const iso = dpIso(next);
+      if (iso.slice(0, 7) !== dpIso(view).slice(0, 7)) { view = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth(), 1)); render(); }
+      focusDay(iso);
+    });
+    sync();
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initNav();
+    if (!document.body.classList.contains('admin-app')) document.querySelectorAll('input[type=date]:not([data-native])').forEach(initDatePicker);
     initAuth();
     // Long-running admin actions: show progress and prevent double submits.
     document.querySelectorAll('form[data-busy-form]').forEach((form) => form.addEventListener('submit', () => {

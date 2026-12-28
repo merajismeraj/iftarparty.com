@@ -16,15 +16,18 @@
     <button type="button" class="hero-btn hero-prev" data-hero-step="-1" aria-label="Previous photo">‹</button>
     <button type="button" class="hero-btn hero-next" data-hero-step="1" aria-label="Next photo">›</button>
   <% } %>
-  <div class="hero-info">
-    <h1><%= venue.restaurant_name %></h1>
-    <p class="swipe-loc"><%= venue.name %> · <%= [venue.area, venue.city].filter(Boolean).join(', ') %></p>
-    <p class="swipe-menu"><%= venue.cuisine || 'Iftar menus' %><% if (fromPrice) { %> · from <strong><%= money.format(fromPrice) %></strong>/guest<% } %></p>
-    <% if (rating.count) { %><p class="swipe-menu"><a href="#reviews"><span class="star-one">★</span> <strong><%= rating.avg %></strong> (<%= rating.count %> review<%= rating.count === 1 ? '' : 's' %>)</a></p><% } %>
-  </div>
 </section>
 
-<section class="wrap section venue-body">
+<section class="wrap section venue-body vx">
+  <header class="vx-title">
+    <p class="vx-eyebrow"><%= venue.name %> · <%= [venue.area, venue.city].filter(Boolean).join(', ') %></p>
+    <h1><%= venue.restaurant_name %></h1>
+    <p class="vx-meta">
+      <% if (rating.count) { %><a href="#reviews"><span class="star-one">★</span> <strong><%= rating.avg %></strong> <span>(<%= rating.count %> review<%= rating.count === 1 ? '' : 's' %>)</span></a><% } %>
+      <span><%= venue.cuisine || 'Iftar menus' %></span>
+      <% if (fromPrice) { %><span>from <strong><%= money.format(fromPrice) %></strong>/guest</span><% } %>
+    </p>
+  </header>
   <div class="pill-row">
     <span class="pill"><%= venue.min_pax %>–<%= venue.max_pax %> guests</span>
     <% if (units.length) { %>
@@ -113,11 +116,14 @@
             data-min-pax="<%= venue.min_pax %>" data-max-pax="<%= venue.max_pax %>" data-venue="<%= venue.id %>"
             <% if (budget) { %>data-budget="<%= budget.amount %>" data-budget-type="<%= budget.type %>"<% } %>>
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <h2 class="h3">Reserve this venue</h2>
+        <div class="vx-book-h">
+          <h2 class="h3">Reserve this venue</h2>
+          <% if (fromPrice) { %><p><span>from</span> <strong><%= money.format(fromPrice) %></strong><span>/guest</span></p><% } %>
+        </div>
         <div class="row-2">
         <label class="field">
           <span>Date</span>
-          <input type="date" name="date" required min="<%= today %>" value="<%= form.date %>" data-availability>
+          <input type="date" name="date" required min="<%= today %>" value="<%= form.date %>" data-availability data-closed="<%= closedDates.join(',') %>" data-placeholder="Pick a date">
           <small class="availability <%= taken ? 'bad' : form.date ? 'good' : '' %>" data-availability-msg>
             <%= taken ? taken.reason : form.date ? 'Available ✓' : '' %>
           </small>

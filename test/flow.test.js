@@ -180,7 +180,7 @@ describe('end-to-end: list → search → reserve → pay → invite → RSVP', 
     const party = await host.get(`/bookings/${bookingId}`).expect(200);
     const stat = (label) => Number(party.text.match(new RegExp(`stat-n">(\\d+)</span><span class="muted">${label}`))[1]);
     assert.equal(stat('Attending'), 1);
-    assert.equal(stat('Total heads \\(incl\\. family\\)'), 4);
+    assert.equal(stat('Total heads'), 4);
     assert.equal(stat('Declined'), 1);
     assert.equal(stat('Awaiting reply'), 1);
 
