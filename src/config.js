@@ -23,6 +23,9 @@ const AISENSY_CAMPAIGNS = {
   TEAM_ERROR: 'iftar_team_error', PARTNER_WELCOME: 'iftar_partner_account', REVIEW_HOST: 'iftar_review_update',
   REVIEW_OWNER: 'iftar_owner_review', WAITLIST_OPEN: 'iftar_waitlist_notice',
 };
+/** A pasted secret without stray spaces, line breaks or wrapping quotes (each makes AiSensy answer 401). */
+const secret = (v) => String(v || '').trim().replace(/^(['"])(.*)\1$/s, '$2').replace(/\s+/g, '');
+
 function campaign(k) {
   const v = String(env[`AISENSY_${k}_CAMPAIGN`] || '').trim();
   if (/^(off|none|false|0)$/i.test(v)) return '';
@@ -112,7 +115,7 @@ const config = {
     // AiSensy (Meta BSP) instead of calling Meta directly: set the API Campaign key. Each message type is
     // a "Live" API campaign in AiSensy tied to an approved template with the same variables, in order.
     aisensy: {
-      apiKey: env.AISENSY_API_KEY || '',
+      apiKey: secret(env.AISENSY_API_KEY),
       inviteCampaign: env.AISENSY_INVITE_CAMPAIGN || 'iftar_invite',
       cancelCampaign: env.AISENSY_CANCEL_CAMPAIGN || 'iftar_cancelled',
       // The API campaigns made in IftarParty's AiSensy project are the defaults; set AISENSY_<NAME>_CAMPAIGN
