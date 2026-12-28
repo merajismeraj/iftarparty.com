@@ -4,46 +4,59 @@
   const statusLabel = { yes: 'Attending', no: 'Declined', maybe: 'Maybe', pending: 'Awaiting reply' };
   const chanIcon = (s) => ({ sent: '✓ sent', delivered: '✓✓ delivered', read: '✓✓ read', logged: '✓ (demo)', failed: '✗ failed', not_sent: '—' }[s] || s);
 %>
-<section class="wrap section">
+<section class="wrap section px">
   <% if (welcome) { %><ol class="progress-steps"><li class="done">Choose venue</li><li class="done">Pay</li><li class="on">Invite guests</li></ol><% } %>
-  <p class="crumbs"><a href="/my-parties">My parties</a> › <%= b.title %></p>
-  <div class="party-hero card">
-    <% if (b.image) { %><img src="<%= photoUrl(b.image) %>" alt=""><% } %>
-    <div>
-      <span class="pill pill-ok"><%= past ? 'Completed' : 'Reserved' %></span>
+  <a class="px-back" href="/my-parties">← My parties</a>
+
+  <header class="px-head">
+    <% const sd = fmt.shortDate(b.event_date).replace(',', '').split(' '); %><div class="px-date" aria-hidden="true"><small><%= sd[0] %></small><b><%= sd[1] %></b><small><%= sd[2] %></small></div>
+    <div class="px-head-t">
+      <span class="pill <%= past ? '' : 'pill-ok' %>"><%= past ? 'Completed' : 'Reserved' %></span>
       <h1><%= b.title %></h1>
-      <p class="lead"><%= fmt.longDate(b.event_date) %> · <%= sessions.get(b.session).label %> · <%= fmt.timeRange(b.arrival_time, b.duration_minutes) %><%= b.unit_label ? ` · ${seating.describe({ kind: b.unit_kind, label: b.unit_label, seats: b.unit_seats }, b.unit_qty)}` : '' %></p>
-      <p class="muted"><strong><%= b.venue_name %></strong>, <%= b.restaurant_name %> · <%= [b.address, b.area, b.city].filter(Boolean).join(', ') %><br>
-        <%= b.guest_count %> guests booked · <%= b.menu_name %><% if (addons.length) { %> + <%= addons.map(a => a.name).join(', ') %><% } %> · paid <%= money.format(b.total_amount, b.currency) %> (<a href="/bookings/<%= b.id %>/receipt">receipt</a>)<% if (b.restaurant_phone) { %> · Restaurant: <%= b.restaurant_phone %><% } %></p>
+      <p><%= fmt.longDate(b.event_date) %> · <%= sessions.get(b.session).label %> · <%= fmt.timeRange(b.arrival_time, b.duration_minutes) %></p>
+      <p class="px-where"><strong><%= b.venue_name %></strong>, <%= b.restaurant_name %> · <%= [b.area, b.city].filter(Boolean).join(', ') %></p>
     </div>
+    <% if (b.image) { %><img class="px-img" src="<%= photoUrl(b.image) %>" alt=""><% } %>
+  </header>
+  <div class="px-facts">
+    <span><b><%= b.guest_count %></b> guests booked</span>
+    <span><%= b.menu_name %><% if (addons.length) { %> + <%= addons.map(a => a.name).join(', ') %><% } %></span>
+    <% if (b.unit_label) { %><span><%= seating.describe({ kind: b.unit_kind, label: b.unit_label, seats: b.unit_seats }, b.unit_qty) %></span><% } %>
+    <span>Paid <b><%= money.format(b.total_amount, b.currency) %></b> · <a href="/bookings/<%= b.id %>/receipt">receipt</a></span>
+    <% if (b.restaurant_phone) { %><a class="px-call" href="tel:<%= b.restaurant_phone %>">Call restaurant</a><% } %>
   </div>
+  <% if (b.address) { %><p class="px-addr"><%= [b.address, b.area, b.city].filter(Boolean).join(', ') %></p><% } %>
 
   <% if (dishes.length) { %>
-    <div class="card form-card" id="menu">
-      <div class="section-head"><h2 class="h3">Your menu · <%= b.menu_name %></h2>
+    <div class="px-card px-menu" id="menu">
+      <div class="px-card-h"><h2>Your dishes</h2>
         <% if (canEditMenu) { %><a class="btn btn-small btn-ghost" href="/bookings/<%= b.id %>/menu">Change dishes</a><% } else { %><span class="small muted">Final – call the restaurant for changes</span><% } %>
       </div>
       <div class="menu-selection"><% dishes.forEach(g => { %><div><span class="muted"><%= g.label %>:</span> <%= g.dishes.map(d => d.name).join(', ') %></div><% }) %></div>
     </div>
   <% } %>
 
-  <h2 class="h3">RSVPs</h2>
-  <div class="stats">
-    <div class="stat stat-ok"><span class="stat-n"><%= rsvp.yes %></span><span class="muted">Attending</span></div>
-    <div class="stat"><span class="stat-n"><%= rsvp.headcount %></span><span class="muted">Total heads</span></div>
-    <div class="stat"><span class="stat-n"><%= rsvp.maybe %></span><span class="muted">Maybe</span></div>
-    <div class="stat"><span class="stat-n"><%= rsvp.no %></span><span class="muted">Declined</span></div>
-    <div class="stat"><span class="stat-n"><%= rsvp.pending %></span><span class="muted">Awaiting reply</span></div>
-  </div>
-  <div class="capacity">
-    <label for="cap" class="small muted">Confirmed heads vs. guests booked: <strong><%= rsvp.headcount %> / <%= b.guest_count %></strong></label>
-    <meter id="cap" min="0" max="<%= b.guest_count %>" high="<%= b.guest_count %>" optimum="<%= Math.round(b.guest_count * 0.9) %>" value="<%= Math.min(rsvp.headcount, b.guest_count) %>"></meter>
+  <% const pct = b.guest_count ? Math.min(100, Math.round(rsvp.headcount / b.guest_count * 20) * 5) : 0; %>
+  <div class="px-card px-rsvp">
+    <div class="px-rsvp-top">
+      <p><span class="px-big"><%= rsvp.headcount %></span> <span class="muted">of <%= b.guest_count %> coming</span></p>
+      <% if (!past && rsvp.pending && rsvp.pending !== uninvited) { %>
+        <form method="post" action="/bookings/<%= b.id %>/invites" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="scope" value="pending"><button class="btn btn-small btn-ghost" data-confirm="Send a reminder to everyone who hasn't replied?">Remind <%= rsvp.pending %> awaiting reply</button></form>
+      <% } %>
+    </div>
+    <div class="rx-bar px-bar" role="img" aria-label="<%= rsvp.headcount %> of <%= b.guest_count %> guests confirmed"><i class="w-<%= pct %>"></i></div>
+    <ul class="px-counts stats">
+      <li class="stat stat-ok"><span class="stat-n"><%= rsvp.yes %></span><span class="muted">Attending</span></li>
+      <li class="stat"><span class="stat-n"><%= rsvp.headcount %></span><span class="muted">Total heads</span></li>
+      <li class="stat"><span class="stat-n"><%= rsvp.maybe %></span><span class="muted">Maybe</span></li>
+      <li class="stat"><span class="stat-n"><%= rsvp.no %></span><span class="muted">Declined</span></li>
+      <li class="stat"><span class="stat-n"><%= rsvp.pending %></span><span class="muted">Awaiting reply</span></li>
+    </ul>
     <% if (rsvp.headcount > b.guest_count) { %><p class="small bad">You have more confirmed guests than you booked for. Call the restaurant to increase your headcount.</p><% } %>
   </div>
 
-  <div class="two-col">
-    <div class="card form-card" id="guests">
-      <h2 class="h3">Add guests</h2>
+  <div class="px-card" id="guests">
+    <div class="px-card-h"><h2>Invite guests</h2></div>
       <% if (past) { %>
         <p class="muted">This Iftar has passed — invites are closed.</p>
       <% } else { %>
@@ -82,10 +95,49 @@
         <button class="btn btn-gold btn-block" data-guest-submit>Add guests</button>
       </form>
       <% } %>
-    </div>
+  </div>
 
-    <div class="card form-card" id="invite">
-      <h2 class="h3">Personalise your invitation</h2>
+  <div class="px-card px-flush">
+    <div class="px-card-h">
+      <h2>Guest list <span class="muted">(<%= guests.length %>)</span></h2>
+      <div class="btn-row">
+        <% if (!past && uninvited) { %>
+          <form method="post" action="/bookings/<%= b.id %>/invites" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="scope" value="new"><button class="btn btn-small">Send invites to <%= uninvited %> new</button></form>
+        <% } %>
+        <% if (guests.length) { %><a class="btn btn-small btn-ghost" href="/bookings/<%= b.id %>/guests.csv">Export CSV</a><% } %>
+      </div>
+    </div>
+    <% if (!guests.length) { %>
+      <p class="px-empty muted">No guests yet. Add people above and each gets a personal WhatsApp message and email with an RSVP link.</p>
+    <% } else { %>
+      <ul class="px-guests">
+        <% guests.forEach(g => { %>
+          <li>
+            <span class="px-ava" aria-hidden="true"><%= g.name.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() %></span>
+            <span class="px-g-t">
+              <strong><%= g.name %></strong>
+              <small><%= g.phone || '' %><%= g.phone && g.email ? ' · ' : '' %><%= g.email || '' %></small>
+              <small class="px-ch">
+                <% if (g.phone) { %><span class="<%= g.whatsapp_status === 'failed' ? 'bad' : '' %>">WhatsApp <%= chanIcon(g.whatsapp_status) %></span><% } %>
+                <% if (g.email) { %><span class="<%= g.email_status === 'failed' ? 'bad' : '' %>">Email <%= chanIcon(g.email_status) %></span><% } %>
+              </small>
+              <% if (g.note) { %><small class="px-note">“<%= g.note %>”</small><% } %>
+            </span>
+            <span class="px-g-r">
+              <span class="rsvp rsvp-<%= g.rsvp_status %>"><%= statusLabel[g.rsvp_status] %><%= g.rsvp_status === 'yes' && g.party_size > 1 ? ` · ${g.party_size}` : '' %></span>
+              <span class="px-g-a">
+                <% if (!past) { %><form method="post" action="/bookings/<%= b.id %>/guests/<%= g.id %>/resend" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small"><%= g.invited_at ? 'Resend' : 'Send' %></button></form><% } %>
+                <form method="post" action="/bookings/<%= b.id %>/guests/<%= g.id %>/delete" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small bad" data-confirm="Remove <%= g.name %> from the list?">Remove</button></form>
+              </span>
+            </span>
+          </li>
+        <% }) %>
+      </ul>
+    <% } %>
+  </div>
+
+  <details class="px-card px-fold" id="invite">
+    <summary><span><strong>Invitation message</strong><small>Your personal note, and what guests receive</small></span></summary>
       <form method="post" action="/bookings/<%= b.id %>/details">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <p class="small muted"><%= sessions.get(b.session).label %> · <%= fmt.timeRange(b.arrival_time, b.duration_minutes) %> (set by your booking)</p>
@@ -95,51 +147,11 @@
       </form>
       <p class="field-label">Preview (what <%= guests[0] ? guests[0].name.split(' ')[0] : 'a guest' %> receives)</p>
       <pre class="invite-preview"><%= preview.text %></pre>
-    </div>
-  </div>
-
-  <div class="section-head">
-    <h2 class="h3">Guest list (<%= guests.length %>)</h2>
-    <div class="btn-row">
-      <% if (!past && uninvited) { %>
-        <form method="post" action="/bookings/<%= b.id %>/invites" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="scope" value="new"><button class="btn btn-small">Send invites to <%= uninvited %> new</button></form>
-      <% } %>
-      <% if (!past && rsvp.pending && rsvp.pending !== uninvited) { %>
-        <form method="post" action="/bookings/<%= b.id %>/invites" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="scope" value="pending"><button class="btn btn-small btn-ghost" data-confirm="Send a reminder to everyone who hasn't replied?">Remind <%= rsvp.pending %> awaiting reply</button></form>
-      <% } %>
-      <% if (guests.length) { %><a class="btn btn-small btn-ghost" href="/bookings/<%= b.id %>/guests.csv">Export CSV</a><% } %>
-    </div>
-  </div>
-  <% if (!guests.length) { %>
-    <p class="muted">No guests yet. Add your invite list above and we’ll send each guest a personalised WhatsApp message and email with an RSVP link.</p>
-  <% } else { %>
-  <div class="table-wrap">
-    <table>
-      <thead><tr><th>Guest</th><th>Contact</th><th>WhatsApp</th><th>Email</th><th>RSVP</th><th></th></tr></thead>
-      <tbody>
-        <% guests.forEach(g => { %>
-          <tr>
-            <td><strong><%= g.name %></strong><% if (g.note) { %><br><span class="muted small">“<%= g.note %>”</span><% } %></td>
-            <td class="small"><%= g.phone || '' %><%= g.phone && g.email ? ' · ' : '' %><%= g.email || '' %></td>
-            <td class="small <%= g.whatsapp_status === 'failed' ? 'bad' : '' %>"><%= g.phone ? chanIcon(g.whatsapp_status) : 'n/a' %></td>
-            <td class="small <%= g.email_status === 'failed' ? 'bad' : '' %>"><%= g.email ? chanIcon(g.email_status) : 'n/a' %></td>
-            <td><span class="rsvp rsvp-<%= g.rsvp_status %>"><%= statusLabel[g.rsvp_status] %><%= g.rsvp_status === 'yes' && g.party_size > 1 ? ` · ${g.party_size}` : '' %></span></td>
-            <td class="nowrap">
-              <% if (!past) { %>
-              <form method="post" action="/bookings/<%= b.id %>/guests/<%= g.id %>/resend" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small"><%= g.invited_at ? 'Resend' : 'Send' %></button></form>
-              <% } %>
-              <form method="post" action="/bookings/<%= b.id %>/guests/<%= g.id %>/delete" class="inline"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small bad" data-confirm="Remove <%= g.name %> from the list?">Remove</button></form>
-            </td>
-          </tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
-  <% } %>
+  </details>
 
   <% const open = requests.find(r => r.status === 'open'); const last = requests.find(r => r.status !== 'open'); %>
-  <div class="request-box" id="request">
-    <h2 class="h3">Need to change or cancel?</h2>
+  <details class="px-card px-fold request-box" id="request" <%= open ? 'open' : '' %>>
+    <summary><span><strong>Need to change or cancel?</strong><small>Date, guests, menu or a cancellation</small></span></summary>
     <% if (open) { %>
       <p><span class="pill">Request open</span> You asked to <strong><%= open.kind === 'cancel' ? 'cancel' : 'change' %></strong> this booking on <%= fmt.longDate(open.created_at.slice(0, 10)) %>. We’ll reply by email; your booking stays confirmed until then.</p>
       <p class="small muted">“<%= open.message %>”</p>
@@ -160,6 +172,6 @@
         </form>
       <% } %>
     <% } %>
-  </div>
+  </details>
 </section>
 <%- include('../partials/foot') %>
