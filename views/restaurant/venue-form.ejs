@@ -1,8 +1,8 @@
-<%- include('../partials/head') %>
+<%- include('_open') %>
 <% const editing = Boolean(venue.id); const fee = locals.rawFee ? venue.hire_fee : money.toMajor(venue.hire_fee);
    const extraFee = locals.rawFee ? venue.extra_time_fee : money.toMajor(venue.extra_time_fee || 0); %>
-<section class="wrap narrow page-pad">
-  <p class="crumbs"><a href="/restaurant">Dashboard</a> › <%= editing ? 'Edit venue' : 'New venue' %></p>
+<section class="rx-page rx-narrow">
+  <p class="crumbs"><a href="/restaurant/venues">Venues</a> › <%= editing ? 'Edit venue' : 'New venue' %></p>
   <div class="card form-card">
     <h1 class="h2"><%= editing ? `Edit ${venue.name}` : 'Add a party venue' %></h1>
     <%- include('../partials/errors') %>
@@ -82,4 +82,4 @@
     </form>
   </div>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

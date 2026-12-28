@@ -1,0 +1,12 @@
+<%- include('../partials/head', { bare: true, noFlash: true }) %>
+<div class="ob">
+  <header class="ob-top"><a class="brand brand-mark" href="/">iftarparty.com</a></header>
+  <div class="ob-stage">
+    <div class="ob-card fee center" data-cashfree-session="<%= sessionId %>" data-cashfree-mode="<%= mode %>">
+      <h1 class="ob-q">Taking you to secure payment…</h1>
+      <p class="ob-sub">Paying <strong><%= money.format(amount) %></strong>, the IftarParty onboarding fee, via Cashfree.</p>
+      <p class="small bad" data-cashfree-error hidden>The payment window didn’t open. <a href="/restaurant/fee">Go back and try again</a>.</p>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot', { bare: true }) %>

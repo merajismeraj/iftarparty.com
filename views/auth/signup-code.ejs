@@ -1,0 +1,21 @@
+<%- include('../partials/auth-open') %>
+<%- include('../partials/auth-mark') %>
+<h1 class="au-title">Enter the code sent to your email</h1>
+<p class="au-who"><%= attempt.email %> <a href="/signup?<%= attempt.role === 'restaurant' ? 'role=restaurant&' : '' %>email=<%= encodeURIComponent(attempt.email) %>">Change</a></p>
+<% if (error) { %><div class="flash flash-error" role="alert"><%= error %></div><% } %>
+<form method="post" action="/signup/code" class="au-form" data-otp-form>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label class="au-otp" data-otp>
+    <span class="sr-only">6-digit code</span>
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus placeholder="123456">
+    <span class="au-cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  </label>
+  <button class="btn au-btn">Verify and continue</button>
+</form>
+<form method="post" action="/signup/code/resend" class="au-resend">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <span>Didn’t get it? Check spam, or</span>
+  <button class="link" data-resend-in="<%= wait %>">resend code</button>
+</form>
+<% if (devCode) { %><p class="au-dev">Email isn’t set up on this server, so here’s the code: <strong><%= devCode %></strong></p><% } %>
+<%- include('../partials/auth-close') %>

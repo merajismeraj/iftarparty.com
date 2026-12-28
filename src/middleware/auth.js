@@ -31,7 +31,7 @@ function loadUser(db) {
     }
     if (req.user) {
       // Google sign-ups arrive without a mobile number (and partners without a restaurant).
-      req.user.needsProfile = (req.user.role !== 'admin' && !req.user.phone) || (req.user.role === 'restaurant' && !req.restaurant);
+      req.user.needsProfile = (req.user.role !== 'admin' && (!req.user.phone || !req.user.name)) || (req.user.role === 'restaurant' && !req.restaurant);
     }
     res.locals.user = req.user || null;
     res.locals.restaurant = req.restaurant || null;

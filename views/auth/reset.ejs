@@ -1,21 +1,18 @@
-<%- include('../partials/head') %>
-<section class="wrap narrow page-pad">
-  <div class="card form-card">
+<%- include('../partials/auth-open') %>
+<%- include('../partials/auth-mark') %>
     <% if (!account) { %>
-      <h1 class="h2">Link expired</h1>
+      <h1 class="au-title">Link expired</h1>
       <p>This link has expired or was already used. Password links work once and expire after an hour (set-up links after 7 days).</p>
       <p><a class="btn" href="/forgot">Send a new link</a></p>
     <% } else { %>
-      <h1 class="h2"><%= account.purpose === 'invite' ? 'Set your password' : 'Choose a new password' %></h1>
-      <p class="muted">For <strong><%= account.email %></strong></p>
+      <h1 class="au-title"><%= account.purpose === 'invite' ? 'Set your password' : 'Choose a new password' %></h1>
+      <p class="au-who">For <strong><%= account.email %></strong></p>
       <% if (error) { %><div class="flash flash-error" role="alert"><%= error %></div><% } %>
-      <form method="post" action="/reset/<%= token %>">
+      <form method="post" action="/reset/<%= token %>" class="au-form">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <label class="field"><span>New password (at least 8 characters)</span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
-        <label class="field"><span>Repeat it</span><input type="password" name="confirm" required minlength="8" autocomplete="new-password"></label>
-        <button class="btn btn-block">Save and sign in</button>
+        <label class="au-field"><span>New password (at least 8 characters)</span><input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+        <label class="au-field"><span>Repeat it</span><input type="password" name="confirm" required minlength="8" autocomplete="new-password"></label>
+        <button class="btn au-btn">Save and sign in</button>
       </form>
     <% } %>
-  </div>
-</section>
-<%- include('../partials/foot') %>
+<%- include('../partials/auth-close') %>

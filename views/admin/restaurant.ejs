@@ -23,6 +23,19 @@
 <div class="two-col">
   <div class="card form-card">
     <h2 class="h3">Listing status</h2>
+    <% if (r.fee_due > 0) { %>
+      <p class="small" data-fee-status>Onboarding fee (<%= money.format(r.fee_due) %>):
+        <% if (r.fee_paid_at) { %><strong class="ok">paid <%= r.fee_paid_at.slice(0, 10) %></strong><% if (fee) { %> · <%= fee.order_id %><% } %>
+        <% } else if (r.fee_waived) { %><strong>waived</strong>
+        <% } else { %><strong class="bad">not paid</strong><% } %>
+      </p>
+      <% if (!r.fee_paid_at && !r.fee_waived) { %>
+        <form method="post" action="/admin/restaurants/<%= r.id %>/fee-waive" class="inline">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-small btn-ghost" data-confirm="Let <%= r.name %> in without paying the onboarding fee?">Waive fee</button>
+        </form>
+      <% } %>
+    <% } %>
     <% if (r.status_note) { %><p class="small">Current note: <em><%= r.status_note %></em></p><% } %>
     <% if (upcoming && r.status === 'approved') { %><p class="small bad">Has <%= upcoming %> upcoming confirmed booking<%= upcoming === 1 ? '' : 's' %>. Suspending hides the listing but does not cancel them – cancel individually if needed.</p><% } %>
     <form method="post" action="/admin/restaurants/<%= r.id %>/status">

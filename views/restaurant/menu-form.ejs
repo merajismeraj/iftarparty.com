@@ -1,9 +1,9 @@
-<%- include('../partials/head') %>
+<%- include('_open') %>
 <% const editing = Boolean(menu.id); const isPkg = menu.kind === 'package';
    const price = rawPrice ? menu.price_per_person : (menu.price_per_person ? money.toMajor(menu.price_per_person) : '');
    const picked = (course) => new Set([].concat(def[`dishes_${course}`] || []).map(String)); %>
-<section class="wrap narrow page-pad">
-  <p class="crumbs"><a href="/restaurant">Dashboard</a> › <%= editing ? 'Edit' : 'New' %> <%= isPkg ? 'package' : 'menu' %></p>
+<section class="rx-page rx-narrow">
+  <p class="crumbs"><a href="/restaurant/menus">Menus</a> › <%= editing ? 'Edit' : 'New' %> <%= isPkg ? 'package' : 'menu' %></p>
   <div class="card form-card">
     <h1 class="h2"><%= editing ? `Edit ${menu.name}` : 'Add a menu or package' %></h1>
     <%- include('../partials/errors') %>
@@ -67,4 +67,4 @@
     </form>
   </div>
 </section>
-<%- include('../partials/foot') %>
+<%- include('_close') %>

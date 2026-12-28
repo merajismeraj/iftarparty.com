@@ -79,7 +79,7 @@ describe('budget / tier packages with dish choices', () => {
     assert.match(page.text, /minimum 4 dishes/);
     assert.match(page.text, /Choose 3 starters · 1 main · 2 desserts/);
     assert.match(page.text, new RegExp(`data-picker-for="${gold.id}"`));
-    const dash = await owner.get('/restaurant').expect(200);
+    const dash = await owner.get('/restaurant/menus').expect(200);
     assert.match(dash.text, /2 starters · 2 desserts/);
   });
 

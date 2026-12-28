@@ -1,0 +1,26 @@
+<%- include('../partials/head', { bare: true, noFlash: true }) %>
+<div class="ob">
+  <header class="ob-top">
+    <a class="brand brand-mark" href="/">iftarparty.com</a>
+  </header>
+  <div class="ob-stage">
+    <div class="ob-card ob-ready">
+      <span class="ob-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <% if (restaurant.fee_paid_at) { %><p class="ob-paid">Payment received · onboarding fee paid</p><% } %>
+      <h1 class="ob-q">You’re in, <%= user.name.split(' ')[0] %>.</h1>
+      <p class="ob-sub"><strong><%= restaurant.name %></strong> is saved. Three things get you in front of hosts:</p>
+      <ol class="ob-next">
+        <li><strong>Add a party venue</strong><span>A room, rooftop or hall with at least 3 photos</span><em>5 min</em></li>
+        <li><strong>Add an Iftar menu</strong><span>A set menu or package with a per-guest price</span><em>3 min</em></li>
+        <li><strong>Add payout details</strong><span>UPI or bank account for your earnings</span><em>1 min</em></li>
+      </ol>
+      <% if (restaurant.fee_due > 0 && !restaurant.fee_paid_at && !restaurant.fee_waived) { %>
+        <p class="ob-note">We review your listing once the onboarding fee is paid. <a href="/restaurant/fee">Pay <%= money.format(restaurant.fee_due) %> now</a></p>
+      <% } else { %>
+        <p class="ob-note">Our team reviews new restaurants within 24 hours. You’ll hear from us on WhatsApp and email.</p>
+      <% } %>
+      <a class="btn ob-btn" href="/restaurant">Open my dashboard <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot', { bare: true }) %>

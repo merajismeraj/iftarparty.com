@@ -30,8 +30,8 @@ describe('extras & add-ons', () => {
       .send({ _csrf: token, name: 'Ramadan Décor', category: 'decor', pricing: 'flat', price: '5000' }).expect(303);
     [grill, decor] = await db.prepare('SELECT * FROM addons ORDER BY id').all();
     assert.deepEqual([grill.pricing, grill.price, decor.pricing, decor.price], ['per_guest', 15000, 'flat', 500000]);
-    const dash = await owner.get('/restaurant').expect(200);
-    assert.match(dash.text, /Live Kebab Grill/);
+    const list = await owner.get('/restaurant/addons').expect(200);
+    assert.match(list.text, /Live Kebab Grill/);
   });
 
   test('venue page offers extras with data for the live quote', async () => {

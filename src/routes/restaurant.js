@@ -15,6 +15,9 @@ const ambience = require('../services/ambience');
 const sessions = require('../services/sessions');
 const seating = require('../services/seating');
 const sunset = require('../services/sunset');
+const payments = require('../services/payments');
+const fees = require('../services/fees');
+const { normalizePhone } = require('../services/guestlist');
 
 const DIETS = ['veg', 'non-veg', 'mixed'];
 const MIN_PHOTOS = 3;
@@ -128,38 +131,176 @@ module.exports = (db) => {
     next();
   });
 
+  /* ---------- One-time onboarding fee ---------- */
+  const feeView = (req, res, extra = {}) => res.render('restaurant/fee', {
+    title: 'Onboarding fee', bare: true, amount: req.restaurant.fee_due, needsPhone: !req.user.phone && !req.restaurant.phone, ...extra,
+  });
+  const afterFee = (req, res, result) => {
+    if (result.state === 'paid') return res.redirect(303, '/welcome/ready?paid=1');
+    if (result.state === 'unpaid') req.flash('error', 'The payment wasn’t completed. Nothing was charged; you can try again.');
+    else req.flash('error', 'We couldn’t confirm that payment yet. If money left your account, it will show here shortly – please don’t pay twice.');
+    return res.redirect(303, '/restaurant/fee');
+  };
+
+  router.get('/fee', (req, res) => {
+    if (!fees.owes(req.restaurant)) return res.redirect('/restaurant');
+    feeView(req, res);
+  });
+
+  router.post('/fee', async (req, res) => {
+    if (req.managing) { req.flash('error', 'Only the restaurant can pay its onboarding fee.'); return res.redirect('/restaurant'); }
+    if (!fees.owes(req.restaurant)) return res.redirect('/restaurant');
+    // The gateway needs a mobile number.
+    if (!req.user.phone && !req.restaurant.phone) {
+      const phone = normalizePhone(req.body.phone);
+      if (!phone) { req.flash('error', 'Please enter a valid mobile number to continue to payment.'); return res.redirect(303, '/restaurant/fee'); }
+      await db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone, req.user.id);
+      req.user.phone = phone;
+    }
+    if (!payments.isLive() && !config.demoPayments) {
+      console.error(`[fee] restaurant ${req.restaurant.id}: Cashfree keys are not configured; payment refused`);
+      req.flash('error', 'Online payment isn’t available right now. Please try again shortly or write to us.');
+      return res.redirect(303, '/restaurant/fee');
+    }
+    let start;
+    try {
+      start = await fees.start(db, req.restaurant, req.user);
+    } catch (err) {
+      if (!(err instanceof payments.PaymentError)) throw err;
+      console.error(`[fee] create order for restaurant ${req.restaurant.id} failed:`, err.message);
+      req.flash('error', 'We couldn’t reach the payment gateway. Please try again in a moment.');
+      return res.redirect(303, '/restaurant/fee');
+    }
+    if (start.demo) return res.redirect(303, `/restaurant/fee/demo?order=${encodeURIComponent(start.orderId)}`);
+    res.render('restaurant/fee-redirect', { title: 'Redirecting to payment', bare: true, sessionId: start.sessionId, mode: payments.sdkMode(), amount: req.restaurant.fee_due });
+  });
+
+  // Cashfree sends the owner back here; the order is re-fetched server-side, never trusted from the URL.
+  router.get('/fee/return', async (req, res) => {
+    const orderId = String(req.query.order_id || '');
+    if (fees.restaurantIdFromOrder(orderId) !== req.restaurant.id) return res.redirect('/restaurant/fee');
+    let result;
+    try {
+      result = await fees.settle(db, orderId);
+    } catch (err) {
+      if (!(err instanceof payments.PaymentError)) throw err;
+      result = { state: 'pending' };
+    }
+    return afterFee(req, res, result);
+  });
+
+  // Built-in payment simulator, only when Cashfree is not configured (local, tests, previews).
+  router.get('/fee/demo', (req, res) => {
+    if (payments.isLive() || !config.demoPayments) return res.redirect('/restaurant/fee');
+    if (!fees.owes(req.restaurant)) return res.redirect('/restaurant');
+    feeView(req, res, { demoOrder: String(req.query.order || '') });
+  });
+
+  router.post('/fee/demo', async (req, res) => {
+    if (payments.isLive() || !config.demoPayments) return res.status(404).end();
+    const f = await db.prepare(`SELECT order_id FROM restaurant_fees WHERE order_id = ? AND restaurant_id = ? AND provider = 'demo'`)
+      .get(String(req.body.order_id || ''), req.restaurant.id);
+    if (!f) { req.flash('error', 'Payment session not found. Please start again.'); return res.redirect(303, '/restaurant/fee'); }
+    return afterFee(req, res, await fees.settle(db, f.order_id));
+  });
+
   const ownVenue = async (req) => await db.prepare('SELECT * FROM venues WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurant.id);
   const ownMenu = async (req) => await db.prepare('SELECT * FROM menus WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurant.id);
   const notFound = (res) => res.status(404).render('error', { title: 'Not found', message: 'That item doesn’t belong to your restaurant.' });
 
+  const loadVenues = (rid) => db.prepare(
+    `SELECT v.*, (SELECT filename FROM venue_images WHERE venue_id = v.id ORDER BY sort_order, id LIMIT 1) AS image,
+            (SELECT COUNT(*) FROM venue_images WHERE venue_id = v.id) AS photos,
+            (SELECT COUNT(*) FROM bookings b WHERE b.venue_id = v.id AND b.status = 'confirmed' AND b.event_date >= ?) AS upcoming
+     FROM venues v WHERE v.restaurant_id = ? ORDER BY v.active DESC, v.name`
+  ).all(todayISO(), rid);
+  const loadMenus = async (rid) => Promise.all((await db.prepare('SELECT * FROM menus WHERE restaurant_id = ? ORDER BY active DESC, price_per_person').all(rid))
+    .map(async (m) => (m.kind === 'package' ? { ...m, rules: await packages.summary(await packages.load(db, m.id)) } : m)));
+  const loadAddons = (rid) => db.prepare('SELECT * FROM addons WHERE restaurant_id = ? ORDER BY active DESC, category, price').all(rid);
+
+  /** What's still missing before hosts can find and book this restaurant (and a few things that help). */
+  function setupSteps(r, user, venues, menus) {
+    const liveVenue = venues.some((v) => v.active && Number(v.photos) >= MIN_PHOTOS);
+    return [
+      { key: 'venue', done: liveVenue, label: 'Add a party venue with 3+ photos', hint: 'A room, rooftop or hall hosts can reserve.', href: venues.length ? `/restaurant/venues/${venues[0].id}/edit` : '/restaurant/venues/new' },
+      { key: 'menu', done: menus.some((m) => m.active), label: 'Add an Iftar menu', hint: 'A set menu or package with a per-guest price.', href: '/restaurant/menus/new' },
+      { key: 'payout', done: Boolean(r.payout_upi || r.payout_account), label: 'Add payout details', hint: 'UPI or bank account for your earnings.', href: '/restaurant/profile#payout' },
+      { key: 'about', done: String(r.description || '').length >= 40, label: 'Describe your restaurant', hint: 'Two or three lines on the food and the setting.', href: '/restaurant/profile' },
+      { key: 'map', done: !needsLocation(r) && Boolean(sunset.placeCoords(r) || r.address), label: 'Add your address or map pin', hint: 'Iftar times and directions depend on it.', href: '/restaurant/profile#location' },
+      { key: 'email', done: Boolean(user.email_verified_at) || user.role === 'admin', label: 'Confirm your email', hint: 'Booking alerts and payout statements go there.', href: null },
+    ];
+  }
+
   router.get('/', async (req, res) => {
-    const rid = req.restaurant.id;
-    const venues = await db.prepare(
-      `SELECT v.*, (SELECT filename FROM venue_images WHERE venue_id = v.id ORDER BY sort_order, id LIMIT 1) AS image,
-              (SELECT COUNT(*) FROM bookings b WHERE b.venue_id = v.id AND b.status = 'confirmed' AND b.event_date >= ?) AS upcoming
-       FROM venues v WHERE v.restaurant_id = ? ORDER BY v.active DESC, v.name`
-    ).all(todayISO(), rid);
-    const menuRows = await db.prepare('SELECT * FROM menus WHERE restaurant_id = ? ORDER BY active DESC, price_per_person').all(rid);
-    const menus = await Promise.all(menuRows.map(async (m) => (m.kind === 'package' ? { ...m, rules: await packages.summary(await packages.load(db, m.id)) } : m)));
-    const addons = await db.prepare('SELECT * FROM addons WHERE restaurant_id = ? ORDER BY active DESC, category, price').all(rid);
-    const bookingRows = (await db.prepare(
+    const r = req.restaurant;
+    const rid = r.id;
+    const today = todayISO();
+    const [venues, menus, addons] = await Promise.all([loadVenues(rid), loadMenus(rid), loadAddons(rid)]);
+    const rows = await db.prepare(
       `SELECT b.*, v.name AS venue_name, m.name AS menu_name, u.name AS host_name, u.phone AS host_phone, u.email AS host_email,
               vu.label AS unit_label, vu.kind AS unit_kind, vu.seats AS unit_seats
        FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN menus m ON m.id = b.menu_id JOIN users u ON u.id = b.host_id
        LEFT JOIN venue_units vu ON vu.id = b.unit_id
        WHERE v.restaurant_id = ? AND b.status = 'confirmed' AND b.event_date >= ?
-       ORDER BY b.event_date LIMIT 50`
-    ).all(rid, todayISO()));
-    const bookings = await Promise.all(bookingRows.map(async (b) => ({ ...b, rsvp: await rsvpSummary(db, b.id), addons: await bookingAddons(db, b.id), dishes: await packages.bookingSelection(db, b.id) })));
+       ORDER BY b.event_date, b.arrival_time LIMIT 50`
+    ).all(rid, today);
+    const bookings = await Promise.all(rows.map(async (b, i) => ({
+      ...b, rsvp: await rsvpSummary(db, b.id),
+      ...(i === 0 ? { addons: await bookingAddons(db, b.id), dishes: await packages.bookingSelection(db, b.id) } : {}),
+    })));
+    // The next 14 nights: parties, guests and closed nights, for the week-ahead strip.
+    const horizon = addDays(today, 13);
+    const closed = await db.prepare(`SELECT date, venue_id FROM closed_dates WHERE restaurant_id = ? AND date BETWEEN ? AND ?`).all(rid, today, horizon);
+    const days = [];
+    for (let d = today; d <= horizon; d = addDays(d, 1)) {
+      const on = bookings.filter((b) => b.event_date === d);
+      days.push({ date: d, parties: on.length, guests: on.reduce((n, b) => n + b.guest_count, 0), closed: closed.some((c) => c.date === d && !c.venue_id), partly: closed.some((c) => c.date === d && c.venue_id) });
+    }
+    const month = today.slice(0, 7);
     const stats = await db.prepare(
-      `SELECT COUNT(*) AS bookings, COALESCE(SUM(b.total_amount - b.platform_fee), 0) AS revenue,
-              COALESCE(SUM(CASE WHEN b.payout_status = 'paid' THEN b.total_amount - b.platform_fee END), 0) AS paid_out
+      `SELECT COUNT(*) FILTER (WHERE b.event_date >= ?) AS upcoming,
+              COALESCE(SUM(b.guest_count) FILTER (WHERE b.event_date BETWEEN ? AND ?), 0) AS guests30,
+              COALESCE(SUM(b.total_amount - b.platform_fee) FILTER (WHERE substr(b.event_date, 1, 7) = ?), 0) AS month_revenue,
+              COUNT(*) FILTER (WHERE substr(b.event_date, 1, 7) = ?) AS month_bookings,
+              COALESCE(SUM(b.total_amount - b.platform_fee) FILTER (WHERE b.event_date < ? AND b.payout_status = 'unpaid'), 0) AS owed,
+              COALESCE(SUM(b.total_amount - b.platform_fee) FILTER (WHERE b.payout_status = 'paid'), 0) AS paid_out,
+              COALESCE(SUM(b.total_amount - b.platform_fee), 0) AS revenue,
+              COUNT(*) AS bookings
        FROM bookings b JOIN venues v ON v.id = b.venue_id WHERE v.restaurant_id = ? AND b.status = 'confirmed'`
-    ).get(rid);
-    res.render('restaurant/dashboard', { title: 'Restaurant dashboard', venues, menus, addons, bookings, stats, rating: await reviews.summary(db, rid), needsLocation: needsLocation(req.restaurant) });
+    ).get(today, today, addDays(today, 29), month, month, today, rid);
+    const recentReviews = await reviews.published(db, rid, 3);
+    const steps = setupSteps(r, req.user, venues, menus);
+    const firstLive = venues.find((v) => v.active);
+    res.render('restaurant/dashboard', {
+      title: 'Overview', venues, menus, addons, bookings, stats, days, steps, recentReviews,
+      rating: await reviews.summary(db, rid), needsLocation: needsLocation(r),
+      shareUrl: firstLive ? `${config.baseUrl}/venues/${firstLive.id}` : null, today,
+    });
   });
 
+  router.get('/venues', async (req, res) => res.render('restaurant/venues', { title: 'Venues', venues: await loadVenues(req.restaurant.id), minPhotos: MIN_PHOTOS }));
+  router.get('/menus', async (req, res) => res.render('restaurant/menus', { title: 'Menus & packages', menus: await loadMenus(req.restaurant.id) }));
+  router.get('/addons', async (req, res) => res.render('restaurant/addons', { title: 'Extras', addons: await loadAddons(req.restaurant.id) }));
+
   /* ---------- Bookings history, payouts and closed dates ---------- */
+
+  /** The same list as a spreadsheet (for the kitchen and the accounts team). */
+  router.get('/bookings.csv', async (req, res) => {
+    const show = ['past', 'cancelled'].includes(req.query.show) ? req.query.show : 'upcoming';
+    const where = { upcoming: `b.status = 'confirmed' AND b.event_date >= ?`, past: `b.status = 'confirmed' AND b.event_date < ?`, cancelled: `b.status = 'cancelled' AND b.paid_at IS NOT NULL AND ? IS NOT NULL` }[show];
+    const rows = await db.prepare(
+      `SELECT b.*, v.name AS venue_name, m.name AS menu_name, u.name AS host_name, u.phone AS host_phone
+       FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN menus m ON m.id = b.menu_id JOIN users u ON u.id = b.host_id
+       WHERE v.restaurant_id = ? AND ${where} ORDER BY b.event_date, b.arrival_time LIMIT 2000`
+    ).all(req.restaurant.id, todayISO());
+    const cell = (v) => { const t = String(v ?? ''); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const lines = [['Booking', 'Date', 'Arrival', 'Party', 'Host', 'Host phone', 'Venue', 'Menu', 'Guests', ...(res.locals.canFinance ? ['Your payout', 'Payout status'] : [])]];
+    for (const b of rows) {
+      lines.push([b.id, b.event_date, b.arrival_time, b.title, b.host_name, b.host_phone, b.venue_name, b.menu_name, b.guest_count,
+        ...(res.locals.canFinance ? [money.toMajor(b.total_amount - b.platform_fee), b.payout_status] : [])]);
+    }
+    res.type('text/csv').attachment(`iftarparty-bookings-${show}.csv`).send(`${lines.map((l) => l.map(cell).join(',')).join('\n')}\n`);
+  });
 
   router.get('/bookings', async (req, res) => {
     const show = ['past', 'cancelled'].includes(req.query.show) ? req.query.show : 'upcoming';
@@ -204,14 +345,35 @@ module.exports = (db) => {
     res.render('restaurant/payouts', { title: 'Payouts', totals, owed, history });
   });
 
-  router.get('/closed-dates', async (req, res) => {
+  router.get(['/calendar', '/closed-dates'], async (req, res) => {
     const rid = req.restaurant.id;
+    const today = todayISO();
     const closed = await db.prepare(
       `SELECT c.*, v.name AS venue_name FROM closed_dates c LEFT JOIN venues v ON v.id = c.venue_id
        WHERE c.restaurant_id = ? AND c.date >= ? ORDER BY c.date, v.name NULLS FIRST`
-    ).all(rid, todayISO());
+    ).all(rid, today);
     const venues = await db.prepare('SELECT id, name FROM venues WHERE restaurant_id = ? ORDER BY active DESC, name').all(rid);
-    res.render('restaurant/closed-dates', { title: 'Closed dates', closed, venues, today: todayISO() });
+    // Month grid: ?m=YYYY-MM (this month by default), bookings and closed nights per day.
+    const m = /^\d{4}-\d{2}$/.test(req.query.m || '') && `${req.query.m}-01` >= `${today.slice(0, 7)}-01` ? req.query.m : today.slice(0, 7);
+    const first = `${m}-01`;
+    const last = addDays(addDays(first, 32).slice(0, 7) + '-01', -1);
+    const booked = await db.prepare(
+      `SELECT b.id, b.event_date, b.title, b.guest_count, b.arrival_time, v.name AS venue_name FROM bookings b JOIN venues v ON v.id = b.venue_id
+       WHERE v.restaurant_id = ? AND b.status = 'confirmed' AND b.event_date BETWEEN ? AND ? ORDER BY b.event_date, b.arrival_time`
+    ).all(rid, first, last);
+    const offDays = await db.prepare(`SELECT date, venue_id FROM closed_dates WHERE restaurant_id = ? AND date BETWEEN ? AND ?`).all(rid, first, last);
+    const cells = [];
+    const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7; // weeks start on Monday
+    for (let i = 0; i < lead; i++) cells.push(null);
+    for (let d = first; d <= last; d = addDays(d, 1)) {
+      cells.push({ date: d, past: d < today, today: d === today, parties: booked.filter((b) => b.event_date === d),
+        closed: offDays.some((c) => c.date === d && !c.venue_id), partly: offDays.some((c) => c.date === d && c.venue_id) });
+    }
+    const shift = (k) => addDays(`${m}-15`, 30 * k).slice(0, 7);
+    res.render('restaurant/closed-dates', {
+      title: 'Calendar', closed, venues, today, cells, month: m, prevMonth: m > today.slice(0, 7) ? shift(-1) : null, nextMonth: shift(1),
+      monthLabel: new Date(`${first}T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+    });
   });
 
   router.post('/closed-dates', async (req, res) => {
@@ -220,7 +382,7 @@ module.exports = (db) => {
     const to = String(req.body.to || '') || from;
     const note = String(req.body.note || '').trim().slice(0, 200);
     const venueId = req.body.venue_id && req.body.venue_id !== 'all' ? Number(req.body.venue_id) : null;
-    const fail = (msg) => { req.flash('error', msg); res.redirect('/restaurant/closed-dates'); };
+    const fail = (msg) => { req.flash('error', msg); res.redirect('/restaurant/calendar'); };
     if (!isValidDate(from) || !isValidDate(to) || to < from) return fail('Choose a valid date (and an end date on or after it).');
     if (from < todayISO()) return fail('Choose today or a future date.');
     if (venueId && !await db.prepare('SELECT 1 FROM venues WHERE id = ? AND restaurant_id = ?').get(venueId, rid)) return fail('Choose one of your venues.');
@@ -243,13 +405,13 @@ module.exports = (db) => {
       ).run(rid, venueId, d, note)).changes;
     }
     req.flash('success', added ? `Closed ${added} date${added === 1 ? '' : 's'}. Hosts can’t book ${venueId ? 'that venue' : 'any of your venues'} then.` : 'Those dates were already closed.');
-    res.redirect('/restaurant/closed-dates');
+    res.redirect('/restaurant/calendar');
   });
 
   router.post('/closed-dates/:id/delete', async (req, res) => {
     await db.prepare('DELETE FROM closed_dates WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurant.id);
     req.flash('success', 'Date reopened for bookings.');
-    res.redirect('/restaurant/closed-dates');
+    res.redirect('/restaurant/calendar');
   });
 
   const locationText = (r) => (sunset.placeCoords(r) ? `${r.latitude}, ${r.longitude}` : '');
@@ -285,7 +447,7 @@ module.exports = (db) => {
     req.flash(needsLocation({ city: form.city, ...loc }) ? 'info' : 'success', needsLocation({ city: form.city, ...loc })
       ? `Profile updated. We don’t recognise “${form.city}”, so add your map location to get exact Iftar times.`
       : 'Profile updated.');
-    res.redirect('/restaurant');
+    res.redirect('/restaurant/profile');
   });
 
   // ---- Venues ----
@@ -312,7 +474,7 @@ module.exports = (db) => {
     const ins = db.prepare('INSERT INTO venue_images (venue_id, filename, sort_order) VALUES (?, ?, ?)');
     for (const [i, name] of (await storage.saveImages(req.files)).entries()) await ins.run(id, name, i);
     req.flash('success', `${v.name} is live. Hosts can now find and book it.`);
-    res.redirect('/restaurant');
+    res.redirect('/restaurant/venues');
   });
 
   router.get('/venues/:id/edit', async (req, res) => {
@@ -364,7 +526,7 @@ module.exports = (db) => {
     if (!venue) return notFound(res);
     await db.prepare('UPDATE venues SET active = 1 - active WHERE id = ?').run(venue.id);
     req.flash('success', venue.active ? `${venue.name} is hidden from search. Existing bookings are unaffected.` : `${venue.name} is listed again.`);
-    res.redirect('/restaurant');
+    res.redirect('/restaurant/venues');
   });
 
   // ---- Menus ----
@@ -412,7 +574,7 @@ module.exports = (db) => {
     const id = await saveMenu(req, res, null);
     if (!id) return;
     req.flash('success', `${req.body.kind === 'package' ? 'Package' : 'Menu'} “${str(req.body.name, 120)}” added.`);
-    res.redirect('/restaurant#menus');
+    res.redirect('/restaurant/menus');
   });
 
   router.get('/menus/:id/edit', async (req, res) => {
@@ -426,7 +588,7 @@ module.exports = (db) => {
     if (!menu) return notFound(res);
     if (!await saveMenu(req, res, menu)) return;
     req.flash('success', 'Saved. Existing bookings keep their original price and dishes.');
-    res.redirect('/restaurant#menus');
+    res.redirect('/restaurant/menus');
   });
 
   // ---- Dish catalogue (used to build packages) ----
@@ -476,7 +638,7 @@ module.exports = (db) => {
     if (!menu) return notFound(res);
     await db.prepare('UPDATE menus SET active = 1 - active WHERE id = ?').run(menu.id);
     req.flash('success', menu.active ? `“${menu.name}” is no longer offered.` : `“${menu.name}” is offered again.`);
-    res.redirect('/restaurant');
+    res.redirect('/restaurant/menus');
   });
 
   // ---- Reviews (published only; replies are moderated) ----
@@ -511,7 +673,7 @@ module.exports = (db) => {
     await db.prepare('INSERT INTO addons (restaurant_id, name, description, category, pricing, price) VALUES (?, ?, ?, ?, ?, ?)')
       .run(req.restaurant.id, a.name, a.description, a.category, a.pricing, a.price);
     req.flash('success', `Extra “${a.name}” added. Hosts can add it to any booking.`);
-    res.redirect('/restaurant#addons');
+    res.redirect('/restaurant/addons');
   });
 
   router.get('/addons/:id/edit', async (req, res) => {
@@ -528,7 +690,7 @@ module.exports = (db) => {
     await db.prepare('UPDATE addons SET name=?, description=?, category=?, pricing=?, price=? WHERE id=?')
       .run(a.name, a.description, a.category, a.pricing, a.price, addon.id);
     req.flash('success', 'Extra updated. Existing bookings keep the price they paid.');
-    res.redirect('/restaurant#addons');
+    res.redirect('/restaurant/addons');
   });
 
   router.post('/addons/:id/toggle', async (req, res) => {
@@ -536,7 +698,7 @@ module.exports = (db) => {
     if (!addon) return notFound(res);
     await db.prepare('UPDATE addons SET active = 1 - active WHERE id = ?').run(addon.id);
     req.flash('success', addon.active ? `“${addon.name}” is no longer offered.` : `“${addon.name}” is offered again.`);
-    res.redirect('/restaurant#addons');
+    res.redirect('/restaurant/addons');
   });
 
   return router;

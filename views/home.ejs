@@ -4,60 +4,63 @@
   const pickedBudget = q.budget_type === 'total' ? '' : (q.budget || '');
   if (pickedBudget && !budgets.some(([v]) => v === pickedBudget) && Number(pickedBudget) > 0) budgets.splice(3, 0, [pickedBudget, `Up to ${money.format(Math.round(Number(pickedBudget) * 100))}`]);
 %>
-<section class="plan">
-  <div class="wrap plan-wrap">
-    <% const hpi = site.highlight ? site.headline.indexOf(site.highlight) : -1; const hp = hpi < 0 ? [site.headline, '', ''] : [site.headline.slice(0, hpi), site.highlight, site.headline.slice(hpi + site.highlight.length)]; %>
-    <h1><%= hp[0] %><% if (hp[1]) { %><em><%= hp[1] %></em><% } %><%= hp[2] %></h1>
-    <% if (site.lead) { %><p class="lead"><%= site.lead %></p><% } %>
+<section class="hx">
+  <div class="wrap hx-in">
+    <div class="hx-copy">
+      <% if (liveCount) { %><p class="hx-kick"><i aria-hidden="true"></i><%= liveCount %> restaurant<%= liveCount === 1 ? '' : 's' %> taking Iftar bookings</p><% } %>
+      <% const hpi = site.highlight ? site.headline.indexOf(site.highlight) : -1; const hp = hpi < 0 ? [site.headline, '', ''] : [site.headline.slice(0, hpi), site.highlight, site.headline.slice(hpi + site.highlight.length)]; %>
+      <h1><%= hp[0] %><% if (hp[1]) { %><em><%= hp[1] %></em><% } %><%= hp[2] %></h1>
+      <% if (site.lead) { %><p class="hx-lead"><%= site.lead %></p><% } %>
+      <% if (site.trust) { %><ul class="hx-trust"><% site.trust.split(/\s*·\s*/).filter(Boolean).forEach(t => { %><li><%= t %></li><% }) %></ul><% } %>
+    </div>
+    <div class="hx-plan">
+      <form class="planner" method="get" action="/search" data-planner data-currency="<%= currency %>">
+        <ol class="plan-progress" aria-hidden="true"><li class="on"></li><li></li></ol>
 
-    <form class="planner" method="get" action="/search" data-planner data-currency="<%= currency %>">
-      <ol class="plan-progress" aria-hidden="true"><li class="on"></li><li></li></ol>
-
-      <fieldset class="plan-step" data-step="1">
-        <legend class="plan-q"><span class="plan-n">1 of 2</span>How many guests, and when?</legend>
-        <label class="field">
-          <span>Guests</span>
-          <input type="number" name="guests" required min="1" max="2000" inputmode="numeric" placeholder="e.g. 50" value="<%= q.guests || '' %>">
-        </label>
-        <div class="quick" data-quick="guests">
-          <% ['25', '50', '100', '200'].forEach(n => { %><button type="button" class="chip" data-value="<%= n %>"><%= n %></button><% }) %>
-        </div>
-        <label class="field">
-          <span>Date</span>
-          <input type="date" name="date" required min="<%= today %>" value="<%= q.date || '' %>">
-        </label>
-        <button type="button" class="btn btn-gold btn-block plan-next" data-next>Next</button>
-      </fieldset>
-
-      <fieldset class="plan-step" data-step="2">
-        <legend class="plan-q"><span class="plan-n">2 of 2</span>Budget and area</legend>
-        <div class="field">
-          <span>Food budget per guest</span>
-          <div class="seg">
-            <% budgets.forEach(([v, label]) => { %>
-              <label><input type="radio" name="budget" value="<%= v %>" <%= pickedBudget === v ? 'checked' : '' %>><span><%= label %></span></label>
-            <% }) %>
+        <fieldset class="plan-step" data-step="1">
+          <legend class="plan-q"><span class="plan-n">1 of 2</span>How many guests, and when?</legend>
+          <label class="field">
+            <span>Guests</span>
+            <input type="number" name="guests" required min="1" max="2000" inputmode="numeric" placeholder="e.g. 50" value="<%= q.guests || '' %>">
+          </label>
+          <div class="quick" data-quick="guests">
+            <% ['25', '50', '100', '200'].forEach(n => { %><button type="button" class="chip" data-value="<%= n %>"><%= n %></button><% }) %>
           </div>
-          <small class="muted" data-plan-estimate></small>
-        </div>
-        <label class="field">
-          <span>Location <span class="muted">(optional)</span></span>
-          <input name="location" placeholder="City or area" list="plan-cities" autocomplete="off" value="<%= q.location || '' %>">
-          <datalist id="plan-cities"><% cities.forEach(c => { %><option value="<%= c.city %>"><% }) %></datalist>
-        </label>
-        <% if (cities.length) { %>
-          <div class="quick" data-quick="location">
-            <% cities.slice(0, 4).forEach(c => { %><button type="button" class="chip" data-value="<%= c.city %>"><%= c.city %></button><% }) %>
-          </div>
-        <% } %>
-        <div class="plan-actions">
-          <button type="button" class="btn btn-ghost" data-back>Back</button>
-          <button class="btn btn-gold">Show venues</button>
-        </div>
-      </fieldset>
-    </form>
+          <label class="field">
+            <span>Date</span>
+            <input type="date" name="date" required min="<%= today %>" value="<%= q.date || '' %>">
+          </label>
+          <button type="button" class="btn btn-gold btn-block plan-next" data-next>Next</button>
+        </fieldset>
 
-    <% if (site.trust) { %><p class="plan-trust small"><%= site.trust %></p><% } %>
+        <fieldset class="plan-step" data-step="2">
+          <legend class="plan-q"><span class="plan-n">2 of 2</span>Budget and area</legend>
+          <div class="field">
+            <span>Food budget per guest</span>
+            <div class="seg">
+              <% budgets.forEach(([v, label]) => { %>
+                <label><input type="radio" name="budget" value="<%= v %>" <%= pickedBudget === v ? 'checked' : '' %>><span><%= label %></span></label>
+              <% }) %>
+            </div>
+            <small class="muted" data-plan-estimate></small>
+          </div>
+          <label class="field">
+            <span>Location <span class="muted">(optional)</span></span>
+            <input name="location" placeholder="City or area" list="plan-cities" autocomplete="off" value="<%= q.location || '' %>">
+            <datalist id="plan-cities"><% cities.forEach(c => { %><option value="<%= c.city %>"><% }) %></datalist>
+          </label>
+          <% if (cities.length) { %>
+            <div class="quick" data-quick="location">
+              <% cities.slice(0, 4).forEach(c => { %><button type="button" class="chip" data-value="<%= c.city %>"><%= c.city %></button><% }) %>
+            </div>
+          <% } %>
+          <div class="plan-actions">
+            <button type="button" class="btn btn-ghost" data-back>Back</button>
+            <button class="btn btn-gold">Show venues</button>
+          </div>
+        </fieldset>
+      </form>
+    </div>
   </div>
 </section>
 
@@ -72,4 +75,50 @@
     </div>
   </section>
 <% } %>
+<section class="hw" aria-labelledby="hw-h">
+  <div class="wrap">
+    <h2 class="hs-h" id="hw-h">An Iftar party in three steps</h2>
+    <ol class="hw-steps">
+      <li><span>01</span><h3>Pick a venue and a menu</h3><p>Private rooms, rooftops and halls at restaurants near you, with clear per-guest prices.</p></li>
+      <li><span>02</span><h3>Pay to reserve</h3><p>The room is yours the moment you pay online. Your receipt arrives by email and WhatsApp.</p></li>
+      <li><span>03</span><h3>Invite your guests</h3><p>Send WhatsApp and email invites, watch RSVPs come in, and the restaurant sees the headcount.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="hf" aria-labelledby="hf-h">
+  <div class="wrap">
+    <h2 class="hs-h" id="hf-h">Made for Iftar, not just dinner</h2>
+    <div class="hf-grid">
+      <div class="hf-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 14.5A7 7 0 1 1 9.5 6a5.5 5.5 0 0 0 8.5 8.5z"/><path d="M3 20h18"/></svg>
+        <h3>Timed to Maghrib</h3><p>Arrival times follow the day’s sunset in your city, so dates and water are on the table when the adhan begins.</p>
+      </div>
+      <div class="hf-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11l7-6 7 6v9"/><path d="M10 20v-4.5a2 2 0 0 1 4 0V20M3 20h18M12 2.5V5"/></svg>
+        <h3>A place to pray nearby</h3><p>Venue pages show the nearest mosque and the walk to it, where the restaurant has added one, so nobody misses Maghrib.</p>
+      </div>
+      <div class="hf-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5l2 2 4-4"/></svg>
+        <h3>RSVPs without the chasing</h3><p>Guests reply from a link. You see who’s coming, and the kitchen plans for the right number.</p>
+      </div>
+      <div class="hf-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 10h17M7.5 15h4"/></svg>
+        <h3>One clear price</h3><p>Menu, venue fee and extras add up before you pay. No calls, no haggling, no surprises on the night.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hr">
+  <div class="wrap">
+    <div class="hr-card">
+      <div>
+        <h2>Own a restaurant or café?</h2>
+        <p>List your private dining space on IftarParty. Hosts book and pay online, and you get the guest count in advance.</p>
+      </div>
+      <a class="btn btn-gold" href="/signup?role=restaurant">List your restaurant</a>
+    </div>
+  </div>
+</section>
 <%- include('partials/foot') %>

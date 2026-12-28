@@ -1,0 +1,37 @@
+<%- include('_open') %>
+<section class="rx-page">
+  <header class="rx-head">
+    <div><h1>Extras</h1><p class="rx-lead">Optional add-ons hosts can pick when booking: a live grill, a dessert counter, décor or a photographer.</p></div>
+    <div class="rx-actions"><a class="btn btn-small" href="/restaurant/addons/new">Add an extra</a></div>
+  </header>
+  <% if (!addons.length) { %>
+    <div class="rx-card rx-empty rx-empty-big">
+      <p><strong>No extras yet.</strong></p>
+      <p>Extras raise the value of each booking. Most restaurants start with a live counter and a décor package.</p>
+      <a class="btn" href="/restaurant/addons/new">Add your first extra</a>
+    </div>
+  <% } else { %>
+    <div class="rx-card rx-flush">
+      <ul class="rx-menu-list">
+        <% addons.forEach(a => { %>
+          <li class="<%= a.active ? '' : 'off' %>">
+            <div class="rx-menu-t">
+              <strong><%= a.name %></strong>
+              <span class="rx-tags"><span><%= a.category %></span><% if (!a.active) { %><span class="rx-tag-off">Not offered</span><% } %></span>
+              <% if (a.description) { %><small><%= a.description %></small><% } %>
+            </div>
+            <div class="rx-menu-p"><strong><%= money.format(a.price) %></strong><small><%= a.pricing === 'flat' ? 'per event' : 'per guest' %></small></div>
+            <div class="rx-menu-a">
+              <a class="btn btn-small btn-ghost" href="/restaurant/addons/<%= a.id %>/edit">Edit</a>
+              <form method="post" action="/restaurant/addons/<%= a.id %>/toggle" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-small btn-ghost"><%= a.active ? 'Withdraw' : 'Offer again' %></button>
+              </form>
+            </div>
+          </li>
+        <% }) %>
+      </ul>
+    </div>
+  <% } %>
+</section>
+<%- include('_close') %>

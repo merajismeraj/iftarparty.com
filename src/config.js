@@ -61,6 +61,8 @@ const config = {
   demoPayments: env.NODE_ENV !== 'production' || isolatedPreview || env.DEMO_MODE === 'true',
   currency: (env.CURRENCY || 'INR').toUpperCase(),
   platformFeePercent: Number(env.PLATFORM_FEE_PERCENT ?? 5),
+  // One-time fee a new restaurant or café pays to be listed, in rupees (0 turns it off).
+  onboardingFee: Math.max(0, Math.round(Number(env.ONBOARDING_FEE ?? 2000) * 100)),
   holdMinutes: Number(env.BOOKING_HOLD_MINUTES || 30),
   // The company that runs IftarParty, shown on About, the Privacy Policy, the Terms and in the footer.
   legal: {

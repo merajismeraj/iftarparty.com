@@ -192,7 +192,8 @@ describe('end-to-end: list → search → reserve → pay → invite → RSVP', 
   test('restaurant dashboard shows the booking with RSVP heads', async () => {
     const res = await restaurant.get('/restaurant').expect(200);
     assert.match(res.text, /Iftar Party by Meraj Ahmed/);
-    assert.match(res.text, /<td>1 \(4\)<\/td>/);
+    assert.match(res.text, /<strong>4<\/strong> confirmed by RSVP/);
+    assert.match((await restaurant.get('/restaurant/bookings').expect(200)).text, /<td>1 \(4\)<\/td>/);
   });
 
   test('RSVP export neutralises spreadsheet formulas', async () => {

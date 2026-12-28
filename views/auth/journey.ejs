@@ -1,0 +1,11 @@
+<%- include('../partials/head', { bare: true, noFlash: true }) %>
+<div class="jr" data-auto-next="/welcome" data-delay="1900">
+  <div class="jr-in">
+    <%- include('../partials/auth-mark') %>
+    <p class="jr-t">Let’s start your journey</p>
+    <p class="jr-s"><%= role === 'restaurant' ? 'A few quick questions to set up your restaurant.' : 'Two quick questions and you’re in.' %></p>
+    <span class="jr-bar" aria-hidden="true"><i></i></span>
+    <a class="jr-skip" href="/welcome">Continue</a>
+  </div>
+</div>
+<%- include('../partials/foot', { bare: true }) %>

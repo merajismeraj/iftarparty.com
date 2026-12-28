@@ -1,0 +1,19 @@
+<%- include('head', { bare: true, noFlash: true }) %>
+<% const forRestaurant = locals.role === 'restaurant' || locals.attempt?.role === 'restaurant'; %>
+<div class="au">
+  <aside class="au-side" aria-hidden="true">
+    <a class="brand brand-mark au-logo" href="/" tabindex="-1">iftarparty.com</a>
+    <div class="au-pitch">
+      <% if (forRestaurant) { %>
+        <p class="au-head">Fill your private rooms <span>every evening of Ramadan.</span></p>
+        <ul class="au-ticks"><li>Bookings paid upfront</li><li>WhatsApp booking alerts</li><li>Payouts to your bank</li></ul>
+      <% } else { %>
+        <p class="au-head">Iftar for twenty or two hundred, <span>planned in one evening.</span></p>
+        <ul class="au-ticks"><li>Private venues nearby</li><li>Clear per-guest prices</li><li>WhatsApp RSVPs</li></ul>
+      <% } %>
+    </div>
+  </aside>
+  <div class="au-main">
+    <a class="brand brand-mark au-logo-m" href="/">iftarparty.com</a>
+    <div class="au-box">
+      <%- include('flash') %>

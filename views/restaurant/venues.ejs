@@ -1,0 +1,40 @@
+<%- include('_open') %>
+<section class="rx-page">
+  <header class="rx-head">
+    <div><h1>Venues</h1><p class="rx-lead">The rooms, rooftops and halls hosts can reserve. Each needs at least <%= minPhotos %> photos.</p></div>
+    <div class="rx-actions"><a class="btn btn-small" href="/restaurant/venues/new">Add a venue</a></div>
+  </header>
+  <% if (!venues.length) { %>
+    <div class="rx-card rx-empty rx-empty-big">
+      <p><strong>No venues yet.</strong></p>
+      <p>Add the space you’d host an Iftar in: a private dining room, a rooftop or a party hall.</p>
+      <a class="btn" href="/restaurant/venues/new">Add your first venue</a>
+    </div>
+  <% } else { %>
+    <div class="rx-venues">
+      <% venues.forEach(v => { %>
+        <article class="rx-venue <%= v.active ? '' : 'off' %>">
+          <div class="rx-venue-ph">
+            <% if (v.image) { %><img src="<%= photoUrl(v.image) %>" alt="" loading="lazy"><% } else { %><span>No photo yet</span><% } %>
+            <span class="rx-badge <%= v.active ? 'on' : '' %>"><%= v.active ? 'Listed' : 'Hidden' %></span>
+          </div>
+          <div class="rx-venue-b">
+            <h2><%= v.name %></h2>
+            <p><%= v.min_pax %>–<%= v.max_pax %> guests · <%= v.hire_fee ? `${money.format(v.hire_fee)} venue fee` : 'No venue fee' %></p>
+            <p class="rx-venue-s"><span><%= v.photos %> photo<%= Number(v.photos) === 1 ? '' : 's' %><%= Number(v.photos) < minPhotos ? ` · add ${minPhotos - v.photos} more` : '' %></span><span><%= v.upcoming %> upcoming</span></p>
+            <div class="rx-venue-a">
+              <a class="btn btn-small btn-ghost" href="/restaurant/venues/<%= v.id %>/edit">Edit</a>
+              <a class="btn btn-small btn-ghost" href="/venues/<%= v.id %>" target="_blank" rel="noopener">Preview</a>
+              <form method="post" action="/restaurant/venues/<%= v.id %>/toggle" class="inline">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                <button class="btn btn-small btn-ghost"><%= v.active ? 'Hide' : 'List again' %></button>
+              </form>
+            </div>
+          </div>
+        </article>
+      <% }) %>
+      <a class="rx-venue rx-venue-add" href="/restaurant/venues/new"><span>+</span>Add a venue</a>
+    </div>
+  <% } %>
+</section>
+<%- include('_close') %>

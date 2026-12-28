@@ -1,17 +1,17 @@
-<%- include('../partials/head') %>
-<section class="wrap narrow page-pad">
-  <div class="card form-card">
-    <h1 class="h2">Welcome back</h1>
-    <% if (error) { %><div class="flash flash-error" role="alert"><%= error %></div><% } %>
-    <%- include('../partials/google-button') %>
-    <form method="post" action="/login">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label class="field"><span>Email</span><input type="email" name="email" required autocomplete="email" value="<%= form.email || '' %>"></label>
-      <label class="field"><span>Password</span><input type="password" name="password" required autocomplete="current-password"></label>
-      <button class="btn btn-block">Sign in</button>
-    </form>
-    <p class="center small"><a href="/forgot<%= form.email ? `?email=${encodeURIComponent(form.email)}` : '' %>">Forgot your password?</a></p>
-    <p class="muted center small">New here? <a href="/signup">Create a host account</a> · <a href="/signup?role=restaurant">List a restaurant</a></p>
-  </div>
-</section>
-<%- include('../partials/foot') %>
+<%- include('../partials/auth-open') %>
+<%- include('../partials/auth-mark') %>
+<p class="au-kicker">Welcome back</p>
+<h1 class="au-title">Sign in to IftarParty</h1>
+<% if (error) { %><div class="flash flash-error" role="alert"><%= error %></div><% } %>
+<form method="post" action="/login" class="au-form">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label class="au-field"><span>Email</span><input type="email" name="email" required autocomplete="email" <%= form.email ? '' : 'autofocus' %> value="<%= form.email || '' %>"></label>
+  <label class="au-field"><span>Password <a href="/forgot<%= form.email ? `?email=${encodeURIComponent(form.email)}` : '' %>">Forgot?</a></span>
+    <span class="au-pw"><input type="password" name="password" required autocomplete="current-password" <%= form.email ? 'autofocus' : '' %>><button type="button" class="au-eye" data-reveal aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+  </label>
+  <button class="btn au-btn">Sign in</button>
+</form>
+<%- include('../partials/google-button', { orFirst: true }) %>
+<p class="au-alt">New to IftarParty? <a href="/signup">Create an account</a></p>
+<a class="au-aside" href="/signup?role=restaurant"><span><strong>Restaurant owner?</strong>List your venue and take Iftar bookings.</span><i aria-hidden="true">→</i></a>
+<%- include('../partials/auth-close') %>
