@@ -33,6 +33,12 @@
       <label class="field"><span>Reason (required to reject or suspend; shown to the restaurant)</span><input name="note" maxlength="300"></label>
       <button class="btn btn-block">Update status</button>
     </form>
+    <% if (['approved', 'rejected', 'suspended'].includes(r.status)) { %>
+    <form method="post" action="/admin/restaurants/<%= r.id %>/status-resend" class="inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-small btn-ghost btn-block" data-confirm="Send the “<%= r.status %>” email and WhatsApp to <%= r.name %> again?">Resend status notice</button>
+    </form>
+    <% } %>
   </div>
   <div class="card form-card">
     <h2 class="h3">Owner & payouts</h2>

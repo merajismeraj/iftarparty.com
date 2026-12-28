@@ -50,9 +50,10 @@ async function renderEmail(booking, guest, invite) {
   return ejs.renderFile(EMAIL_TEMPLATE, { booking, guest, invite, fmt, venueLine: venueLine(booking) });
 }
 
-async function log(db, guestId, channel, recipient, result, kind = 'invite', bookingId = null) {
-  await db.prepare('INSERT INTO message_log (guest_id, channel, recipient, status, detail, kind, provider_id, booking_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(guestId, channel, recipient, result.status, String(result.detail || '').slice(0, 500), kind, result.providerId || null, bookingId);
+async function log(db, guestId, channel, recipient, result, kind = 'invite', bookingId = null, wa = null) {
+  await db.prepare('INSERT INTO message_log (guest_id, channel, recipient, status, detail, kind, provider_id, booking_id, wa_key, wa_name, wa_params, attempt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(guestId, channel, recipient, result.status, String(result.detail || '').slice(0, 500), kind, result.providerId || null, bookingId,
+      wa?.key || null, wa?.name || null, wa ? JSON.stringify(wa.params || []) : null, wa?.attempt || 1);
 }
 
 /** WhatsApp status order: a late "delivered" never overwrites "read". */

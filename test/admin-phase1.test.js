@@ -27,7 +27,11 @@ describe('admin: Today, Inbox and search', () => {
   });
 
   test('tonight’s Iftars list today’s confirmed bookings', async () => {
-    const today = await paidBooking(db, { ...fx, date: require('../src/services/bookings').todayISO() });
+    // Book a future date, then move it to today: booking today itself is refused once today's Iftar has
+    // started (after sunset in India), which would make this test depend on the time it runs.
+    const svc = require('../src/services/bookings');
+    const today = await paidBooking(db, { ...fx, date: futureDate(3) });
+    await db.prepare('UPDATE bookings SET event_date = ? WHERE id = ?').run(svc.todayISO(), today);
     const title = (await db.prepare('SELECT title FROM bookings WHERE id = ?').get(today)).title;
     const r = await admin.get('/admin').expect(200);
     assert.match(r.text, new RegExp(`href="/admin/bookings/${today}"[\\s\\S]*${title}`));

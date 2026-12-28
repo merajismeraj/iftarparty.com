@@ -79,7 +79,7 @@ async function email(db, { to, subject, eyebrow = '', heading, paragraphs = [], 
  * Send one of the WhatsApp messages in services/whatsapp-messages.js if it's turned on, and log it.
  * The number is normalised first (a 10-digit number gets the default country code).
  */
-async function whatsapp(db, { key, to: raw, name, params, previewText, kind, bookingId = null }) {
+async function whatsapp(db, { key, to: raw, name, params, previewText, kind, bookingId = null, attempt = 1 }) {
   const to = require('./guestlist').normalizePhone(raw);
   const cap = capture.getStore();
   if (cap) {
@@ -90,7 +90,11 @@ async function whatsapp(db, { key, to: raw, name, params, previewText, kind, boo
   try {
     if (await switches.isOff(db, 'whatsapp', key)) return { status: 'skipped', detail: 'switched off' };
     const r = await notify.sendWhatsApp({ to, name, params, previewText, ...waMessages.names(key) });
-    await invites.log(db, null, 'whatsapp', to, r, kind, bookingId);
+    await invites.log(db, null, 'whatsapp', to, r, kind, bookingId, { key, name, params, attempt });
+    if (r.status === 'failed' && /AiSensy HTTP 401/.test(r.detail || '')) {
+      // A rejected key stops every WhatsApp message: tell the team at once (once an hour), not silently.
+      require('./alerts').report(db, new Error('AiSensy rejected AISENSY_API_KEY (401 Unauthorized): no WhatsApp messages are being sent. Copy the API Campaign key from AiSensy → Manage → Developer API into AISENSY_API_KEY in Vercel and redeploy. Failed messages are retried automatically once it works.')).catch(() => {});
+    }
     return r;
   } catch (err) {
     console.error(`[notify:${kind}] WhatsApp to ${to} failed:`, err.message);

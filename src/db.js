@@ -522,6 +522,15 @@ const MIGRATIONS = [
   ALTER TABLE broadcast_recipients ENABLE ROW LEVEL SECURITY;
   CREATE INDEX broadcast_recipients_pending ON broadcast_recipients (broadcast_id) WHERE status = 'pending';
   `,
+  // v17: a failed WhatsApp message keeps its message key, name and variables so it can be sent again.
+  `
+  ALTER TABLE message_log ADD COLUMN wa_key text;
+  ALTER TABLE message_log ADD COLUMN wa_name text;
+  ALTER TABLE message_log ADD COLUMN wa_params text;
+  ALTER TABLE message_log ADD COLUMN attempt integer NOT NULL DEFAULT 1;
+  ALTER TABLE message_log ADD COLUMN retried_at text;
+  CREATE INDEX message_log_wa_retry ON message_log (id) WHERE channel = 'whatsapp' AND status = 'failed' AND wa_key IS NOT NULL AND retried_at IS NULL;
+  `,
 ];
 
 /* --------------------------------------------------------------- drivers */

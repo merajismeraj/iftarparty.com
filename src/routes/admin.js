@@ -390,6 +390,16 @@ module.exports = (db) => {
     res.redirect(back(req, `/admin/restaurants/${r.id}`));
   });
 
+  // Send the current listing-status email and WhatsApp again (e.g. after a WhatsApp outage).
+  router.post('/restaurants/:id/status-resend', async (req, res) => {
+    const r = await db.prepare('SELECT * FROM restaurants WHERE id = ?').get(req.params.id);
+    if (!r) return notFound(res, 'Restaurant');
+    const out = await notifications.restaurantStatus(db, r.id, r.status, r.status_note || '');
+    await audit.log(db, req.user.id, 'restaurant.status_resend', 'restaurant', r.id, r.status);
+    req.flash(out ? 'success' : 'error', out ? `The “${r.status}” notice was sent again to ${r.name} by email and WhatsApp. Check WhatsApp health for the result.` : 'There’s no notice for this status.');
+    res.redirect(`/admin/restaurants/${r.id}`);
+  });
+
   router.post('/venues/:id/toggle', async (req, res) => {
     const v = await db.prepare('SELECT * FROM venues WHERE id = ?').get(req.params.id);
     if (!v) return notFound(res, 'Venue');
@@ -1510,10 +1520,26 @@ module.exports = (db) => {
     let headline = 'WhatsApp is healthy';
     if (!provider) { state = 'off'; headline = 'WhatsApp isn’t connected'; }
     else if ((rate7 !== null && rate7 < 90) || (lastFail && (!lastOk || lastFail > lastOk))) { state = 'warn'; headline = 'WhatsApp needs attention'; }
+    const key = provider === 'aisensy' ? await notifyMod.checkAiSensyKey() : null;
+    if (key?.state === 'rejected') { state = 'warn'; headline = 'AiSensy is rejecting the API key'; }
+    else if (key?.state === 'accepted' && state === 'warn' && rate7 !== null && rate7 >= 90) { state = 'ok'; headline = 'WhatsApp is healthy'; }
+    const retryable = await require('../services/wa-retry').pending(db);
     res.render('admin/whatsapp', {
-      title: 'WhatsApp health', provider, buckets, t7, t30, rate7, byKind, errors, lastOk, lastFail, msgs, state, headline,
+      title: 'WhatsApp health', provider, buckets, t7, t30, rate7, byKind, errors, lastOk, lastFail, msgs, state, headline, key, retryable,
       teamNumbers: config.alertWhatsApp.length,
     });
+  });
+
+  router.post('/whatsapp/retry', async (req, res) => {
+    const key = notifyMod.whatsappProvider() === 'aisensy' ? await notifyMod.checkAiSensyKey({ fresh: true }) : null;
+    if (key?.state === 'rejected') {
+      req.flash('error', 'AiSensy still rejects the API key, so nothing was retried. Update AISENSY_API_KEY in Vercel and redeploy first.');
+      return res.redirect('/admin/whatsapp');
+    }
+    const r = await require('../services/wa-retry').retryFailed(db);
+    await audit.log(db, req.user.id, 'whatsapp.retry', 'settings', null, `${r.tried} retried: ${r.sent} sent, ${r.failed} failed`);
+    req.flash(r.failed ? 'error' : 'success', r.tried ? `Retried ${r.tried} message${r.tried === 1 ? '' : 's'}: ${r.sent} sent, ${r.failed} failed.` : 'Nothing to retry.');
+    res.redirect('/admin/whatsapp');
   });
 
   // Announcements (email broadcasts)
