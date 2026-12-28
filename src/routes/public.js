@@ -295,7 +295,12 @@ module.exports = (db) => {
     const wanted = slots.find((s) => s.key === req.query.session && s.offered);
     const session = (wanted || slots.find((s) => s.available) || slots.find((s) => s.offered) || slots[0]).key;
     const taken = date && !slots.some((s) => s.available) ? (slots.find((s) => s.offered && s.reason) || { reason: 'Not available' }) : null;
+    // Nights the restaurant has closed for this venue, so the calendar can grey them out.
+    const closedDates = (await db.prepare(
+      `SELECT DISTINCT date FROM closed_dates WHERE restaurant_id = ? AND (venue_id IS NULL OR venue_id = ?) AND date >= ? ORDER BY date LIMIT 400`
+    ).all(venue.restaurant_id, venue.id, todayISO())).map((r) => r.date);
     res.render('venue', {
+      closedDates,
       title: `${venue.name} at ${venue.restaurant_name}`, venue, images, menus, addons, picked, pickedDishes, reservations, budget, minDishes,
       rating: await reviews.summary(db, venue.restaurant_id), reviewList: await reviews.published(db, venue.restaurant_id, 20),
       form: { date, guests: req.query.guests || '', menu_id: req.query.menu || '', session, extra: Number(req.query.extra) || 0, unit: Number(req.query.unit) || 0 },

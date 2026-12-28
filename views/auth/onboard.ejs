@@ -26,7 +26,7 @@
     <% steps.forEach((s, i) => { %><li class="<%= i < index ? 'done' : i === index ? 'on' : '' %>"></li><% }) %>
   </ol>
   <div class="ob-stage">
-    <form class="ob-card ob-<%= step %>" method="post" action="/welcome">
+    <form class="ob-card ob-step-<%= step %>" method="post" action="/welcome">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <input type="hidden" name="step" value="<%= step %>">
       <div class="ob-meta">
